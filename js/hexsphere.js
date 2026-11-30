@@ -233,18 +233,19 @@ function locate(g, x, y, z, from, out) {
 }
 
 /* ------------------------------------------------------ to and from the flat map ------ */
-/* The map's cell (x, y) as latitude and longitude in degrees. */
-function mapLat(y, H) { return MAP_LAT - (y + 0.5) * (2 * MAP_LAT / H); }
+/* The map's cell (x, y) as latitude and longitude in degrees. `span` is the latitude at the top
+   row's edge: 75 for the game's map (the default), 90 for a map of the whole globe. */
+function mapLat(y, H, span) { span = span || MAP_LAT; return span - (y + 0.5) * (2 * span / H); }
 function mapLon(x, W) { return (x + 0.5) / W * 360; }
 
 /* Everything needed to turn a hex field into a W x H map, worked out once per grid and size:
    for each map cell the nearest hex cell and the three hex cells round it with their weights. */
-function sampler(g, W, H) {
+function sampler(g, W, H, span) {
   const M = W * H, near = new Int32Array(M), cells = new Int32Array(3 * M), wts = new Float32Array(3 * M);
   const o = {};
   let from = 0;
   for (let y = 0; y < H; y++) {
-    const u0 = unit(mapLat(y, H), 0), cl = Math.hypot(u0[0], u0[1]), z = u0[2];
+    const u0 = unit(mapLat(y, H, span), 0), cl = Math.hypot(u0[0], u0[1]), z = u0[2];
     for (let x = 0; x < W; x++) {
       const lo = mapLon(x, W) * DEG, i = y * W + x;
       locate(g, cl * Math.cos(lo), cl * Math.sin(lo), z, from, o);
@@ -254,7 +255,7 @@ function sampler(g, W, H) {
       wts[3 * i] = o.w0; wts[3 * i + 1] = o.w1; wts[3 * i + 2] = o.w2;
     }
   }
-  return { g: g, W: W, H: H, near: near, cells: cells, wts: wts };
+  return { g: g, W: W, H: H, span: span || MAP_LAT, near: near, cells: cells, wts: wts };
 }
 
 /* A hex field (one number per cell) as a map. "linear" blends the three cells round each map

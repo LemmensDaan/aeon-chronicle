@@ -6,6 +6,14 @@ can zoom into. History comes back later, step by step, on top of the era the use
 
 Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
 
+**Where we are** (updated at the end of every piece, so a new session can start from here):
+- Done: step 1 (Earth climate test); step 3 piece 1 (hex sphere grid); step 3 piece 2 (plates
+  that move, first version, 2026-11-30).
+- Next: step 3 piece 3 (collisions and rifts). Its known faults are listed under piece 2.
+- Later: step 3 pieces 4 and 5, then steps 2 and 5 (small add-ons), then 4, 6 and 7.
+- One session per subsystem: tectonics work stays together (plates, rifts, heights,
+  earthquakes); climate or ocean work starts a new session.
+
 ## Principles
 
 - **Simulated, not invented.** The seed sets the starting conditions and a few random events
@@ -74,10 +82,29 @@ thickness, age and kind, with subduction, collision and rifting as events.
 Order of the pieces, each measured before the next:
 1. **The hex sphere grid** and its conversion to the flat map (done 2026-11-30, see the grid
    under "Decisions so far"). The game does not use it yet.
-2. **Plates that move:** Euler-pole rotation, ridges that make new ocean floor, trenches that
-   remove old floor, ocean depth from the floor's age. A dev page and a node tool show the
-   timeline; the game does not use it yet.
+2. **Plates that move** (first version 2026-11-30, `js/tectonics.js`): Euler-pole rotation,
+   ridges that make new ocean floor, trenches where older floor sinks, ocean depth from the
+   floor's age (GDH1). The plates' motion comes from the forces at their edges: slab pull
+   (stronger for older slabs), ridge push and colliding continents pushing back, with the mean
+   speed held at 5 cm a year until the interior heat (step 2) sets it. See it with
+   `dev/plates.html` (served, e.g. the `aeon` launch config) or `node tools/plates-report.js`.
+   The game does not use it yet. Seed 42 at 40,962 cells: 500 Myr in about 10 to 13 s; speed
+   4.5 to 4.8 cm a year and 3.5 to 4.5 km^2 a year of new ocean floor (Earth: 4 to 5, about 3);
+   symmetric age stripes about the ridges, as on Earth's age maps. What is still wrong, for
+   piece 3:
+   - plates only merge (a plate whose floor all sinks is gone) and never split: 12 at the start,
+     5 to 7 at the end (Earth about 15);
+   - the ocean floor gets too old: mean 85 to 100 Myr (Earth about 60), because floor between
+     passive margins never starts to sink;
+   - colliding continents slide under each other and hide (up to 1.7% of the surface);
+   - at 40,962 cells, more floor is made than sinks (about 1 km^2 a year), from cells that two
+     plates' grids map to the same place; the picture does not show it;
+   - the same seed starts the same at 10,242 and 40,962 cells, but the two timelines drift
+     apart after about 100 Myr (small differences grow). So a coarse quick preview will not
+     match the full world exactly; see "How long making a world may take".
 3. **Collisions and rifts:** continents join and split, which gives the supercontinent cycle.
+   Plates split along rifts (above hot mantle under a large continent, or where a plate is
+   pulled two ways), and old ocean floor starts to sink at passive margins.
 4. **Heights from physics:** the crust's thickness, isostasy, the gravity limit and erosion
    (below), replacing the fitted ranges in `planetgen.js`.
 5. **Switch the game over:** today's map becomes the last frame (a GEN_VERSION change). The
@@ -219,7 +246,9 @@ couple of minutes per world, and people roll several. So two speeds:
 - **Full world, about 30 to 60 s with a progress bar:** the chosen seed at full resolution, in
   workers. Zoom tiles are then built on demand as you look around.
 - Because generation is deterministic, the full world is the same planet as its preview, only
-  sharper.
+  sharper. **Measured 2026-11-30:** not quite. The plates start the same at both grid sizes,
+  but the timelines drift apart after about 100 Myr. Open: a preview at full size but fewer
+  steps, or a preview that only promises the start.
 - Open: check these targets once step 3 has a first version to measure.
 
 **Still open:**

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aeon — deep-time plates</title>
+<style>
+  :root { --bg: #16181d; --panel: #20232a; --ink: #e6e2d8; --dim: #9a968c; --line: #343843; --accent: #e0b050; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.note { margin: 0 0 12px; color: var(--dim); max-width: 960px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+  .bar label { color: var(--dim); }
+  input, select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
+  button { cursor: pointer; } button:disabled { opacity: 0.5; cursor: default; }
+  #seed { width: 90px; }
+  #time { flex: 1; min-width: 200px; accent-color: var(--accent); }
+  #tlabel { font-variant-numeric: tabular-nums; min-width: 80px; text-align: right; }
+  canvas { width: 100%; max-width: 1440px; image-rendering: pixelated; background: #000; border: 1px solid var(--line); display: block; }
+  #progress { color: var(--accent); }
+  table { border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  td { padding: 2px 14px 2px 0; } td:first-child { color: var(--dim); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; color: var(--dim); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; background: var(--c); vertical-align: -1px; }
+</style>
+</head>
+<body>
+<h1>Deep-time plates</h1>
+<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, piece 2). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Not yet: rifts, continents joining, mountains (continents are flat). The game does not use this yet.</p>
+
+<div class="bar">
+  <label>Seed <input id="seed" value="42"></label>
+  <label>Cells <select id="cells"><option value="32">10,242</option><option value="64" selected>40,962</option></select></label>
+  <button id="run">Run</button>
+  <span id="progress"></span>
+</div>
+<div class="bar">
+  <button id="play" disabled>▶</button>
+  <input id="time" type="range" min="0" max="0" value="0" disabled>
+  <span id="tlabel">—</span>
+  <label>Map <select id="mode"><option value="plates">plates</option><option value="age">ocean floor age</option><option value="elevation">depth</option></select></label>
+</div>
+<canvas id="map" width="1440" height="720"></canvas>
+<div class="legend" id="legend"></div>
+<table id="stats"></table>
+
+<script src="../js/rng.js"></script>
+<script src="../js/hexsphere.js"></script>
+<script src="../js/tectonics.js"></script>
+<script>
+"use strict";
+const TK = AEON.tectonics, HX = AEON.hexsphere;
+const $ = (id) => document.getElementById(id);
+const canvas = $("map"), cx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height, img = cx.createImageData(W, H);
+let sim = null, sampler = null, playing = false, timer = 0;
+
+const LEGENDS = {
+  plates: [["ridge", "rgb(250,220,60)"], ["subduction", "rgb(230,40,40)"], ["collision", "rgb(200,60,220)"], ["rift", "rgb(250,140,30)"], ["transform", "rgb(150,150,150)"], ["continent: darker shade of its plate", "#555"]],
+  age: [["0 Myr", "rgb(220,50,40)"], ["20", "rgb(245,160,50)"], ["50", "rgb(240,230,110)"], ["90", "rgb(110,200,140)"], ["140", "rgb(60,130,200)"], ["200+", "rgb(40,50,140)"], ["continent", "rgb(175,165,150)"]],
+  elevation: [["-6,500 m", "rgb(20,40,100)"], ["-5,000", "rgb(35,75,150)"], ["-4,000", "rgb(60,120,190)"], ["-3,000", "rgb(100,165,220)"], ["-2,500", "rgb(150,200,235)"], ["continent (flat for now)", "rgb(190,170,120)"]],
+};
+
+function draw() {
+  if (!sim || !sim.snaps.length) return;
+  const k = Math.min(+$("time").value, sim.snaps.length - 1), snap = sim.snaps[k], mode = $("mode").value;
+  TK.paint(snap, mode, sampler, img.data);
+  cx.putImageData(img, 0, 0);
+  $("tlabel").textContent = Math.round(snap.t) + " Myr";
+  $("legend").innerHTML = LEGENDS[mode].map((l) => `<span style="--c:${l[1]}">${l[0]}</span>`).join("");
+  const s = snap.stats, r1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+  const rows = [
+    ["plates", s.plates, "Earth: 7 major, about 15 in all"],
+    ["continental crust", r1(100 * s.cont) + "%", "about 40%"],
+    ["largest continent", r1(100 * s.largest) + "% of continental crust, " + s.pieces + " pieces", "Afro-Eurasia about 40%; Pangaea about 90%"],
+    ["ocean floor age", "mean " + r1(s.oceanAge) + ", oldest " + Math.round(s.oceanAgeMax) + " Myr", "mean about 60, oldest about 180"],
+    ["plate speed", r1(s.speed) + " cm a year", "4 to 5"],
+    ["new ocean floor", r1(s.madeKm2yr) + " km² a year", "about 3"],
+  ];
+  $("stats").innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="color:var(--dim)">${r[2]}</td></tr>`).join("");
+}
+
+function setRange() {
+  const t = $("time"), atEnd = +t.value >= +t.max;
+  t.max = sim.snaps.length - 1; t.disabled = false; $("play").disabled = false;
+  if (atEnd) t.value = t.max;
+}
+
+function run() {
+  clearTimeout(timer); playing = false; $("play").textContent = "▶";
+  const f = +$("cells").value, seed = $("seed").value.trim() || "42";
+  $("run").disabled = true;
+  sim = TK.create(seed, { f: f });
+  sampler = HX.sampler(sim.g, W, H, 90);
+  $("time").value = 0; setRange(); draw();
+  const total = (0 - sim.o.start) / sim.o.dt, t0 = performance.now();
+  const chunk = () => {
+    const end = performance.now() + 40, before = sim.snaps.length;
+    while (!sim.done && performance.now() < end) TK.step(sim);
+    if (sim.snaps.length !== before) { setRange(); draw(); }
+    $("progress").textContent = sim.done ? "done in " + ((performance.now() - t0) / 1000).toFixed(1) + " s" : Math.round(100 * sim.steps / total) + "%";
+    if (!sim.done) timer = setTimeout(chunk, 0); else $("run").disabled = false;
+  };
+  chunk();
+}
+
+function play() {
+  playing = !playing; $("play").textContent = playing ? "❚❚" : "▶";
+  if (!playing) return;
+  const t = $("time"); if (+t.value >= +t.max) t.value = 0;
+  const tick = () => {
+    if (!playing) return;
+    if (+t.value < +t.max) { t.value = +t.value + 1; draw(); setTimeout(tick, 120); }
+    else if (sim.done) { playing = false; $("play").textContent = "▶"; }
+    else setTimeout(tick, 120);
+  };
+  tick();
+}
+
+$("run").onclick = run;
+$("play").onclick = play;
+$("time").oninput = draw;
+$("mode").onchange = draw;
+$("seed").onkeydown = (e) => { if (e.key === "Enter") run(); };
+run();
+</script>
+</body>
+</html>

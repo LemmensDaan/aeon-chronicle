@@ -18,8 +18,11 @@
    The plates turn towards that motion over a few million years, and the planet's mean speed is
    held at `speed` (the interior heat sets it later, step 2).
 
-   Not here yet: rifts that split plates and collisions that join them (piece 3), mountains and
-   real land heights (piece 4). Continents stand at a flat +300 m for now.
+   Piece 3 adds the events: continents that run into each other join (a suture), plates split
+   along rifts through large continents, very large plates split, and old ocean floor at a
+   continent's quiet edge breaks away and starts to sink under it. Crust that stacks up where
+   continents join is kept as extra thickness for the mountains of piece 4. Continents stand at
+   a flat +300 m for now.
 
    The same seed gives the same planet at any grid size: plates and continents are laid out
    from noise in 3D space and from places on the sphere, not from cell numbers. */
@@ -44,6 +47,18 @@ const DEFAULTS = {
   resist: 2,         /* how hard colliding continents push back */
   keel: 1,           /* extra drag of a continent's deep root, against ocean floor at 1 */
   minPiece: 0.0015,  /* pieces cut off from their plate smaller than this share of the surface join the plate round them */
+  maxPlates: 48,     /* slots for plates; rifts make new plates up to this many */
+  weld: 0.0003,      /* continents that overlap on this share of the surface join (a suture) */
+  riftCont: 0.08,    /* a plate carrying more continent than this share of the surface may rift */
+  riftRate: 0.06,    /* chance per Myr of a rift, for each 1 of continent share above riftCont */
+  bigArea: 0.2,      /* a plate larger than this share of the surface may split */
+  bigRate: 0.03,     /* chance per Myr of that split, for each 1 of area share above bigArea */
+  marginAge: 100,    /* Myr: ocean floor older than this at its own plate's continent may start to sink */
+  marginRate: 0.004, /* chance per Myr of that, for each 1 of (margin cells per 1000) x (age past marginAge) / 100 */
+  oldAge: 150,       /* Myr: ocean floor older than this may break anywhere and start to sink (Izu-Bonin) */
+  oldRate: 0.004,    /* chance per Myr of that, for each 1 of (old cells per 1000) x (age past oldAge) / 100 */
+  calm: 30,          /* Myr after a plate is made before it may split */
+  kick: 2,           /* cm a year: the push the two sides of a new rift or margin get */
 };
 
 const OCEAN = 0, CONT = 1;
@@ -145,12 +160,7 @@ function create(seed, opts) {
   const thr = sorted[Math.max(0, Math.min(N - 1, Math.floor(N * (1 - o.contShare))))];
 
   const plates = [];
-  for (let k = 0; k < NP; k++) {
-    const p = { id: k, alive: true, Q: [1, 0, 0, 0, 1, 0, 0, 0, 1], w: [0, 0, 0],
-      member: new Uint8Array(N), kind: new Uint8Array(N), born: new Float32Array(N),
-      area: 0, cont: 0, cen: cen[k].slice() };
-    plates.push(p);
-  }
+  for (let k = 0; k < NP; k++) plates.push(newPlate(N, k, k, o.start - o.calm, [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0]));
   for (let c = 0; c < N; c++) {
     const p = plates[own0[c]], cont = score[c] >= thr;
     p.member[c] = 1; p.kind[c] = cont ? CONT : OCEAN; p.born[c] = cont ? o.start - 1000 : born0[c];
@@ -163,23 +173,33 @@ function create(seed, opts) {
     p.w = [ax[0] * v * CM_YR, ax[1] * v * CM_YR, ax[2] * v * CM_YR];
   }
 
+  const MP = Math.max(o.maxPlates, NP);
   const sim = {
-    seed: seed, o: o, g: g, N: N, plates: plates, t: o.start, steps: 0,
+    seed: seed, o: o, g: g, N: N, MP: MP, plates: plates, t: o.start, steps: 0, nextUid: NP,
     own: Int16Array.from(own0), kind: new Uint8Array(N), born: new Float32Array(N), trench: new Uint8Array(N),
-    cache: new Int32Array(N * NP), snaps: [], made: 0, sunk: 0, hidden: 0,
+    cache: new Int32Array(N * MP), W2: Math.ceil(MP / 32), cov: null, spacing: Math.sqrt(4 * Math.PI / N), snaps: [], made: 0, sunk: 0, hidden: 0,
+    rng: AEON.RNG(seed + ":plate-events"), noise: noiseA, events: [], counts: { rift: 0, split: 0, margin: 0, old: 0, weld: 0, merge: 0 },
     done: false,
   };
   for (let c = 0; c < N; c++) { const p = plates[own0[c]]; sim.kind[c] = p.kind[c]; sim.born[c] = p.born[c]; }
-  for (let c = 0; c < N; c++) for (let k = 0; k < NP; k++) sim.cache[c * NP + k] = c;
+  for (let c = 0; c < N; c++) for (let k = 0; k < NP; k++) sim.cache[c * MP + k] = c;
+  sim.cov = new Uint32Array(N * sim.W2);
+  for (let c = 0; c < N; c++) sim.cov[c * sim.W2 + (own0[c] >> 5)] |= 1 << (own0[c] & 31);
   tally(sim);
   sim.snaps.push(snapshot(sim));
   return sim;
 }
 
+function newPlate(N, slot, uid, t, Q, w) {
+  return { id: slot, uid: uid, alive: true, made: t, Q: Q.slice(), w: w.slice(),
+    member: new Uint8Array(N), kind: new Uint8Array(N), born: new Float32Array(N), thick: new Float32Array(N),
+    area: 0, cont: 0, cen: [1, 0, 0] };
+}
+
 /* ------------------------------------------------------------------ step -------------- */
 function step(sim) {
   if (sim.done) return sim;
-  const o = sim.o, g = sim.g, N = sim.N, X = g.P, HX = AEON.hexsphere, plates = sim.plates, NP = plates.length;
+  const o = sim.o, g = sim.g, N = sim.N, X = g.P, HX = AEON.hexsphere, plates = sim.plates, NP = plates.length, MP = sim.MP;
   const dt = o.dt;
   for (const p of plates) if (p.alive) {
     p.Q = mul(rotation(p.w, dt), p.Q);
@@ -188,7 +208,7 @@ function step(sim) {
   sim.t += dt; sim.steps++;
 
   const own = sim.own, kind = sim.kind, born = sim.born, cache = sim.cache, trench = sim.trench;
-  const prev = Int16Array.from(own);
+  const prev = Int16Array.from(own), sinkP = new Int16Array(N), sinkBorn = new Float32Array(N);
   let made = 0, sunk = 0, hidden = 0;
   trench.fill(0);
 
@@ -196,17 +216,36 @@ function step(sim) {
   const MAXC = 4, nC = new Uint8Array(N), cP = new Int16Array(N * MAXC), cB = new Int32Array(N * MAXC);
   /* where two plates' ocean floors overlap, which one is older there: older floor is heavier and
      sinks. Decided for the pair as a whole, so a boundary does not flip from cell to cell. */
-  const older = new Float64Array(NP * NP);
+  const older = new Float64Array(MP * MP);
+  /* continents overlapping continents: how many cells for each pair (top, below), and one of them */
+  const hidN = new Int32Array(MP * MP), hidC = new Int32Array(MP * MP);
+  /* where each plate may be now: the cells it covered last step (sim.cov, a bit per plate),
+     widened by as many rings of cells as the fastest plate moves in a step, plus one. Other
+     plates are not looked up at a cell. */
+  const W2 = sim.W2, cov = sim.cov;
+  let fast = 0;
+  for (const p of plates) if (p.alive) fast = Math.max(fast, Math.hypot(p.w[0], p.w[1], p.w[2]) * dt);
+  const rings = 1 + Math.ceil(fast / sim.spacing);
+  let reach = cov.slice(), tmp = new Uint32Array(reach.length);
+  for (let r = 0; r < rings; r++) {
+    tmp.set(reach);
+    for (let c = 0; c < N; c++) for (let q = g.start[c]; q < g.start[c + 1]; q++) {
+      const j = g.nb[q];
+      for (let w = 0; w < W2; w++) tmp[c * W2 + w] |= reach[j * W2 + w];
+    }
+    const t = reach; reach = tmp; tmp = t;
+  }
   for (let c = 0; c < N; c++) {
     const x = X[3 * c], y = X[3 * c + 1], z = X[3 * c + 2];
     let n = 0;
-    for (let k = 0; k < NP; k++) {
+    for (let w = 0; w < W2; w++) for (let bits = reach[c * W2 + w]; bits; bits &= bits - 1) {
+      const k = 32 * w + 31 - Math.clz32(bits & -bits);
       const p = plates[k];
-      if (!p.alive) continue;
+      if (!p || !p.alive) continue;
       const Q = p.Q;
       const bx = Q[0] * x + Q[3] * y + Q[6] * z, by = Q[1] * x + Q[4] * y + Q[7] * z, bz = Q[2] * x + Q[5] * y + Q[8] * z;
-      const b = HX.nearest(g, bx, by, bz, cache[c * NP + k]);
-      cache[c * NP + k] = b;
+      const b = HX.nearest(g, bx, by, bz, cache[c * MP + k]);
+      cache[c * MP + k] = b;
       if (p.member[b] && n < MAXC) { cP[c * MAXC + n] = k; cB[c * MAXC + n] = b; n++; }
     }
     nC[c] = n;
@@ -215,7 +254,7 @@ function step(sim) {
       const ba = cB[c * MAXC + i], bb = cB[c * MAXC + j];
       if (pa.kind[ba] === OCEAN && pb.kind[bb] === OCEAN) {
         const d = pb.born[bb] - pa.born[ba];          /* > 0: a is older */
-        older[a * NP + b] += d; older[b * NP + a] -= d;
+        older[a * MP + b] += d; older[b * MP + a] -= d;
       }
     }
   }
@@ -233,7 +272,7 @@ function step(sim) {
       const kj = plates[a].kind[cB[base + j]], kw = plates[w].kind[cB[base + win]];
       let better;
       if (kj !== kw) better = kj === CONT;
-      else if (kj === OCEAN) better = older[a * NP + w] < 0 || (older[a * NP + w] === 0 && a < w);
+      else if (kj === OCEAN) better = older[a * MP + w] < 0 || (older[a * MP + w] === 0 && a < w);
       else better = a === prev[c] || (w !== prev[c] && a < w);
       if (better) win = j;
     }
@@ -241,8 +280,8 @@ function step(sim) {
     for (let j = 0; j < n; j++) {
       if (j === win) continue;
       const lp = plates[cP[base + j]], lb = cB[base + j];
-      if (lp.kind[lb] === OCEAN) { lp.member[lb] = 0; sunk++; trench[c] = 1; }
-      else hidden++;
+      if (lp.kind[lb] === OCEAN) { lp.member[lb] = 0; sunk++; trench[c] = 1; sinkP[c] = cP[base + j]; sinkBorn[c] = lp.born[lb]; }
+      else { hidden++; const pr = wp * MP + cP[base + j]; hidN[pr]++; hidC[pr] = c; }
     }
     own[c] = wp; kind[c] = plates[wp].kind[cB[base + win]]; born[c] = plates[wp].born[cB[base + win]];
   }
@@ -250,6 +289,21 @@ function step(sim) {
   /* gaps: new ocean floor, growing out from the plates on either side, layer by layer, so each
      new cell joins the plate it lies closest to and the ridge forms in the middle */
   const start = g.start, nb = g.nb;
+  /* a gap cell next to a trench is not a ridge: the two plates' grids do not line up cell for
+     cell, so sinking can leave a one-cell hole. The sinking plate's floor fills it, at the age
+     of the floor that sank next to it. */
+  for (let c = 0; c < N; c++) {
+    if (own[c] >= 0) continue;
+    for (let q = start[c]; q < start[c + 1]; q++) {
+      const j = nb[q];
+      if (!trench[j]) continue;
+      const p = sinkP[j], pl = plates[p], b = HX.nearest(g, ...bodyOf(pl.Q, X, c), cache[c * MP + p]);
+      cache[c * MP + p] = b;
+      pl.member[b] = 1; pl.kind[b] = OCEAN; pl.born[b] = sinkBorn[j];
+      own[c] = p; kind[c] = OCEAN; born[c] = sinkBorn[j]; sunk--;
+      break;
+    }
+  }
   let layer = [];
   for (let c = 0; c < N; c++) if (own[c] < 0) for (let q = start[c]; q < start[c + 1]; q++) if (own[nb[q]] >= 0) { layer.push(c); break; }
   while (layer.length) {
@@ -269,7 +323,7 @@ function step(sim) {
     for (let i = 0; i < take.length; i += 2) {
       const c = take[i], p = take[i + 1];
       if (p < 0) continue;
-      const pl = plates[p], b = cache[c * NP + p];
+      const pl = plates[p], b = cache[c * MP + p];
       pl.member[b] = 1; pl.kind[b] = OCEAN; pl.born[b] = sim.t;
       own[c] = p; kind[c] = OCEAN; born[c] = sim.t; made++;
     }
@@ -307,15 +361,19 @@ function step(sim) {
     if (to < 0) continue;
     const from = plates[p], dest = plates[to];
     for (const v of pc) {
-      const bf = cache[v * NP + p], bt = cache[v * NP + to];
+      const bf = cache[v * MP + p], bt = cache[v * MP + to];
       dest.member[bt] = 1; dest.kind[bt] = from.kind[bf]; dest.born[bt] = from.born[bf];
       from.member[bf] = 0; own[v] = to;
     }
   }
 
+  /* 4. continents that run into each other join (a suture) */
+  weld(sim, hidN, hidC);
+  fillHoles(sim);
+
   tally(sim);
 
-  /* 4. the forces at the plates' edges, along each edge's normal: a sinking slab pulls its plate
+  /* 5. the forces at the plates' edges, along each edge's normal: a sinking slab pulls its plate
      towards the trench (harder the older and heavier the slab), a ridge pushes the plates on
      either side apart, and colliding continents push back. A force f at x turns its plate
      about x x f. */
@@ -342,7 +400,7 @@ function step(sim) {
     }
   }
 
-  /* 5. the plates turn towards the motion their edge forces ask for; larger plates and plates
+  /* 6. the plates turn towards the motion their edge forces ask for; larger plates and plates
      with deep continental keels answer more slowly. The mean speed stays at o.speed. */
   const target = [];
   let S2 = 0;
@@ -362,6 +420,17 @@ function step(sim) {
       for (let i = 0; i < 3; i++) p.w[i] += (w[i] * scale - p.w[i]) * a;
     }
   }
+
+  /* what each plate covers now, for the next step's lookups */
+  cov.fill(0);
+  for (let c = 0; c < N; c++) {
+    for (let i = 0; i < nC[c]; i++) { const k = cP[c * MAXC + i]; cov[c * W2 + (k >> 5)] |= 1 << (k & 31); }
+    const k = own[c]; cov[c * W2 + (k >> 5)] |= 1 << (k & 31);
+  }
+
+  /* 7. plates split: rifts in large continents, very large plates, and old ocean floor that
+     breaks from its continent and starts to sink under it */
+  if (splitOne(sim)) tally(sim);
 
   const tSnap = sim.o.start + sim.snaps.length * o.snapEvery;
   if (sim.t >= tSnap - 1e-6) sim.snaps.push(snapshot(sim));
@@ -392,6 +461,236 @@ function tally(sim) {
     const m = p.xx, a = p.area;
     p.M = [a - m[0], -m[1], -m[2], -m[1], a - m[3], -m[4], -m[2], -m[4], a - m[5]];
   }
+}
+
+/* --------------------------------------------------------- collisions and rifts -------- */
+/* The connected continent of plate p that holds its body cell b0 (cells of its own grid). */
+function terrane(g, p, b0) {
+  const mask = new Uint8Array(p.member.length), stack = [b0];
+  let n = 0;
+  mask[b0] = 1;
+  while (stack.length) {
+    const v = stack.pop(); n++;
+    for (let q = g.start[v]; q < g.start[v + 1]; q++) {
+      const j = g.nb[q];
+      if (!mask[j] && p.member[j] && p.kind[j] === CONT) { mask[j] = 1; stack.push(j); }
+    }
+  }
+  return { mask: mask, n: n };
+}
+
+/* Moves the crust of plate `fi` marked in `mask` (its body cells) to plate `ti`, cell by cell
+   on the planet's grid. Where `ti` already has continent, the two crusts stack: the extra goes
+   into `thick` (in cells' worth of crust), for the mountains of piece 4. */
+function transfer(sim, fi, ti, mask) {
+  const N = sim.N, MP = sim.MP, cache = sim.cache, own = sim.own, from = sim.plates[fi], to = sim.plates[ti];
+  for (let c = 0; c < N; c++) {
+    const bf = cache[c * MP + fi];
+    if (!from.member[bf] || !mask[bf]) continue;
+    const bt = AEON.hexsphere.nearest(sim.g, ...bodyOf(to.Q, sim.g.P, c), cache[c * MP + ti]);
+    cache[c * MP + ti] = bt;
+    if (to.member[bt] && to.kind[bt] === CONT) to.thick[bt] += 1 + from.thick[bf];
+    else { to.member[bt] = 1; to.kind[bt] = from.kind[bf]; to.born[bt] = from.born[bf]; to.thick[bt] = from.thick[bf]; }
+    if (own[c] === fi) own[c] = ti;
+  }
+  for (let b = 0; b < N; b++) if (mask[b]) { from.member[b] = 0; from.thick[b] = 0; }
+}
+
+/* Continents that overlap on more than o.weld of the surface join. The smaller of the two
+   continents moves to the other plate; if it is most of its plate, the whole plate joins. */
+function weld(sim, hidN, hidC) {
+  const o = sim.o, g = sim.g, N = sim.N, MP = sim.MP, NP = sim.plates.length, plates = sim.plates, cache = sim.cache;
+  const WELD = Math.max(4, Math.round(N * o.weld));
+  const pairs = [];
+  for (let a = 0; a < NP; a++) for (let b = a + 1; b < NP; b++) {
+    const n = hidN[a * MP + b] + hidN[b * MP + a];
+    if (n >= WELD) pairs.push([n, a, b, hidN[a * MP + b] >= hidN[b * MP + a] ? hidC[a * MP + b] : hidC[b * MP + a]]);
+  }
+  pairs.sort((u, v) => v[0] - u[0] || u[1] - v[1] || u[2] - v[2]);
+  const used = new Uint8Array(NP);
+  for (const [n, a, b, c0] of pairs) {
+    if (used[a] || used[b]) continue;
+    const pa = plates[a], pb = plates[b], ba = cache[c0 * MP + a], bb = cache[c0 * MP + b];
+    if (!pa.member[ba] || pa.kind[ba] !== CONT || !pb.member[bb] || pb.kind[bb] !== CONT) continue;
+    const tA = terrane(g, pa, ba), tB = terrane(g, pb, bb);
+    const fi = tA.n < tB.n || (tA.n === tB.n && a > b) ? a : b, ti = fi === a ? b : a;
+    const from = plates[fi], t = fi === a ? tA : tB;
+    let members = 0;
+    for (let k = 0; k < N; k++) members += from.member[k];
+    const whole = t.n > 0.5 * members;
+    transfer(sim, fi, ti, whole ? Uint8Array.from(from.member) : t.mask);
+    used[a] = used[b] = 1;
+    sim.counts[whole ? "merge" : "weld"]++;
+    sim.events.push({ t: sim.t, type: whole ? "merge" : "weld", from: from.uid, to: plates[ti].uid, cells: t.n, overlap: n });
+  }
+}
+
+/* Tiny pockets of ocean floor with continent of the same plate all round them are holes left
+   where crust moved from one plate's grid to another's: they become continent again. (A young
+   rift is a gap between two plates, so it stays.) A larger sea shut inside one plate's continent
+   can never sink; once its floor is older than 200 Myr on average it counts as a basin filled
+   with sediment, and becomes continent too. */
+function fillHoles(sim) {
+  const N = sim.N, MP = sim.MP, g = sim.g, own = sim.own, kind = sim.kind, cache = sim.cache, plates = sim.plates;
+  const HOLE = Math.max(2, Math.round(N * 0.0002)), BASIN = Math.round(N * 0.003);
+  const seen = new Uint8Array(N), piece = [], stack = [];
+  for (let c = 0; c < N; c++) {
+    if (seen[c] || kind[c] !== OCEAN) continue;
+    piece.length = 0; seen[c] = 1; stack.push(c);
+    let shut = true;
+    while (stack.length) {
+      const v = stack.pop(); piece.push(v);
+      if (own[v] !== own[c]) shut = false;
+      for (let q = g.start[v]; q < g.start[v + 1]; q++) {
+        const j = g.nb[q];
+        if (own[j] !== own[c]) shut = false;
+        if (kind[j] !== OCEAN) continue;
+        if (!seen[j]) { seen[j] = 1; stack.push(j); }
+      }
+      if (piece.length > BASIN) shut = false;
+    }
+    if (!shut) continue;
+    if (piece.length > HOLE) {
+      let a = 0;
+      for (const v of piece) a += sim.t - sim.born[v];
+      if (a / piece.length < 200) continue;
+    }
+    for (const v of piece) {
+      const p = plates[own[v]], b = cache[v * MP + own[v]];
+      p.kind[b] = CONT; p.born[b] = sim.o.start - 1000; kind[v] = CONT; sim.born[v] = p.born[b];
+    }
+  }
+}
+
+/* a planet cell's place in a plate's own grid */
+function bodyOf(Q, X, c) {
+  const x = X[3 * c], y = X[3 * c + 1], z = X[3 * c + 2];
+  return [Q[0] * x + Q[3] * y + Q[6] * z, Q[1] * x + Q[4] * y + Q[7] * z, Q[2] * x + Q[5] * y + Q[8] * z];
+}
+
+/* small vector helpers; worldOf gives where a plate's body cell b is now */
+function unit3(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function worldOf(Q, P, b) {
+  const x = P[3 * b], y = P[3 * b + 1], z = P[3 * b + 2];
+  return [Q[0] * x + Q[1] * y + Q[2] * z, Q[3] * x + Q[4] * y + Q[5] * z, Q[6] * x + Q[7] * y + Q[8] * z];
+}
+function centroid(p, P, test) {
+  const s = [0, 0, 0];
+  for (let b = 0; b < p.member.length; b++) if (p.member[b] && test(b)) { const x = worldOf(p.Q, P, b); s[0] += x[0]; s[1] += x[1]; s[2] += x[2]; }
+  return unit3(s);
+}
+
+/* Each step, each plate old enough (o.calm) may split, at most one plate a step:
+     - a rift through its continent, likelier the more continent it carries (heat builds up
+       under a large continent; Pangaea, Rodinia);
+     - a split of a very large plate;
+     - old ocean floor at its own continent's edge (a passive margin, like the Atlantic's
+       today) breaks away and starts to sink under the continent, likelier the longer and older
+       that edge is;
+     - very old ocean floor anywhere breaks and starts to sink (the two sides pushed together).
+   The new plate gets a push of o.kick: apart for a rift, towards the continent for a margin. */
+function splitOne(sim) {
+  const o = sim.o, g = sim.g, N = sim.N, MP = sim.MP, plates = sim.plates, own = sim.own, kind = sim.kind, born = sim.born;
+  let slot = plates.findIndex((p) => !p.alive);
+  if (slot < 0) { if (plates.length >= MP) return false; slot = plates.length; }
+  const NP = plates.length, mScore = new Float64Array(NP), mCell = new Int32Array(NP).fill(-1), mAge = new Float64Array(NP);
+  const oScore = new Float64Array(NP), oCell = new Int32Array(NP).fill(-1), oAge = new Float64Array(NP);
+  for (let c = 0; c < N; c++) {
+    if (kind[c] !== OCEAN) continue;
+    const k = own[c], age = sim.t - born[c];
+    if (age > o.oldAge) { oScore[k] += (age - o.oldAge) / 100; if (age > oAge[k]) { oAge[k] = age; oCell[k] = c; } }
+    if (age <= o.marginAge) continue;
+    let edge = false;
+    for (let q = g.start[c]; q < g.start[c + 1]; q++) { const j = g.nb[q]; if (own[j] === k && kind[j] === CONT) { edge = true; break; } }
+    if (!edge) continue;
+    mScore[k] += (age - o.marginAge) / 100;
+    if (age > mAge[k]) { mAge[k] = age; mCell[k] = c; }
+  }
+  const rng = sim.rng;
+  for (let k = 0; k < NP; k++) {
+    const p = plates[k];
+    if (!p.alive || sim.t - p.made < o.calm) continue;
+    const lr = o.riftRate * Math.max(0, p.cont / N - o.riftCont);
+    const lb = o.bigRate * Math.max(0, p.area / N - o.bigArea);
+    const lm = o.marginRate * mScore[k] * 1000 / N;
+    const lo = o.oldRate * oScore[k] * 1000 / N;
+    const tot = lr + lb + lm + lo;
+    if (tot <= 0 || rng.next() >= 1 - Math.exp(-tot * o.dt)) continue;
+    const u = rng.next() * tot, type = u < lr ? "rift" : u < lr + lb ? "split" : u < lr + lb + lm ? "margin" : "old";
+    if (splitPlate(sim, k, slot, type, type === "old" ? oCell[k] : mCell[k])) return true;
+  }
+  return false;
+}
+
+/* type: "rift", "split", "margin" or "old"; cell: the oldest margin cell (margin) or the
+   oldest ocean floor (old), on the planet's grid */
+function splitPlate(sim, k, slot, type, marginCell) {
+  const o = sim.o, g = sim.g, N = sim.N, MP = sim.MP, P = g.P, plates = sim.plates, p = plates[k], cache = sim.cache, rng = sim.rng;
+  const minSide = Math.max(8, Math.round(N * 0.01));
+  let sel = null, nSel = 0, members = 0;
+  for (let b = 0; b < N; b++) members += p.member[b];
+  /* old floor on a plate that carries continent breaks away like a margin: the ocean round it
+     becomes a plate of its own, pushed towards the continent */
+  if (type === "old" && p.cont > 0) type = "oldMargin";
+  if (type === "margin" || type === "oldMargin") {
+    if (marginCell < 0) return false;
+    const b0 = cache[marginCell * MP + k];
+    if (!p.member[b0] || p.kind[b0] !== OCEAN) return false;
+    sel = new Uint8Array(N); sel[b0] = 1;
+    const stack = [b0];
+    while (stack.length) {
+      const v = stack.pop(); nSel++;
+      for (let q = g.start[v]; q < g.start[v + 1]; q++) { const j = g.nb[q]; if (!sel[j] && p.member[j] && p.kind[j] === OCEAN) { sel[j] = 1; stack.push(j); } }
+    }
+    if (nSel < minSide || members - nSel < minSide) return false;
+  } else {
+    if (type === "old" && marginCell < 0) return false;
+    const cen = type === "rift" ? centroid(p, P, (b) => p.kind[b] === CONT) : type === "old" ? [P[3 * marginCell], P[3 * marginCell + 1], P[3 * marginCell + 2]] : centroid(p, P, () => true);
+    for (let tries = 0; tries < 4 && !sel; tries++) {
+      const z = rng.range(-1, 1), th = rng.range(0, 2 * Math.PI), r = Math.sqrt(1 - z * z);
+      const n = unit3(cross(cen, [r * Math.cos(th), r * Math.sin(th), z]));
+      const s = new Uint8Array(N);
+      let m = 0;
+      for (let b = 0; b < N; b++) {
+        if (!p.member[b]) continue;
+        const x = worldOf(p.Q, P, b);
+        if (n[0] * x[0] + n[1] * x[1] + n[2] * x[2] + 0.15 * sim.noise(x[0] * 3 + 40, x[1] * 3, x[2] * 3, 3) > 0) { s[b] = 1; m++; }
+      }
+      if (m >= minSide && members - m >= minSide) { sel = s; nSel = m; }
+    }
+    if (!sel) return false;
+  }
+  const np = newPlate(N, slot, sim.nextUid++, sim.t, p.Q, p.w);
+  if (slot === plates.length) plates.push(np); else plates[slot] = np;
+  for (let b = 0; b < N; b++) if (sel[b]) {
+    np.member[b] = 1; np.kind[b] = p.kind[b]; np.born[b] = p.born[b]; np.thick[b] = p.thick[b];
+    p.member[b] = 0; p.thick[b] = 0;
+  }
+  const W2 = sim.W2, cov = sim.cov;
+  for (let c = 0; c < N; c++) {
+    if (cov[c * W2 + (k >> 5)] & (1 << (k & 31))) cov[c * W2 + (slot >> 5)] |= 1 << (slot & 31);
+    else cov[c * W2 + (slot >> 5)] &= ~(1 << (slot & 31));
+    cache[c * MP + slot] = cache[c * MP + k];
+    if (sim.own[c] === k && np.member[cache[c * MP + k]]) sim.own[c] = slot;
+  }
+  p.made = sim.t;
+  /* the push: about the axis that moves the new plate's centre away from (rift) or towards
+     (margin) the rest */
+  const c1 = centroid(np, P, () => true);
+  const v = o.kick * CM_YR;
+  if (type === "margin" || type === "oldMargin") {
+    if (type === "oldMargin") type = "old";
+    const c2 = centroid(p, P, (b) => p.kind[b] === CONT), a = unit3(cross(c1, c2));
+    for (let i = 0; i < 3; i++) np.w[i] += v * a[i];
+  } else {
+    /* apart for a rift or split; together where old floor breaks, so one side sinks */
+    const c2 = centroid(p, P, () => true), a = unit3(cross(c2, c1)), sg = type === "old" ? -0.5 : 0.5;
+    for (let i = 0; i < 3; i++) { np.w[i] += sg * v * a[i]; p.w[i] -= sg * v * a[i]; }
+  }
+  sim.counts[type]++;
+  sim.events.push({ t: sim.t, type: type, from: p.uid, to: np.uid, cells: nSel });
+  return true;
 }
 
 /* ---------------------------------------------------------------- snapshots ----------- */
@@ -457,9 +756,13 @@ function snapshot(sim) {
     madeKm2yr: span > 0 ? (sim.made * cellKm2) / (span * 1e6) : 0,
     sunkKm2yr: span > 0 ? (sim.sunk * cellKm2) / (span * 1e6) : 0,
     hidden: sim.hidden / N,
+    rifts: sim.counts.rift, splits: sim.counts.split, margins: sim.counts.margin, olds: sim.counts.old, welds: sim.counts.weld, merges: sim.counts.merge,
   };
   sim.made = 0; sim.sunk = 0;
-  return { t: sim.t, own: Int16Array.from(own), kind: Uint8Array.from(kind), age: age, elev: elev, bnd: bnd, trench: Uint8Array.from(sim.trench), stats: stats };
+  for (const k in sim.counts) sim.counts[k] = 0;
+  const uid = new Int32Array(plates.length);
+  plates.forEach((p, i) => { uid[i] = p.uid; });
+  return { t: sim.t, uid: uid, own: Int16Array.from(own), kind: Uint8Array.from(kind), age: age, elev: elev, bnd: bnd, trench: Uint8Array.from(sim.trench), stats: stats };
 }
 
 /* ------------------------------------------------------------------ run --------------- */
@@ -498,7 +801,7 @@ function paint(snap, mode, s, out) {
     if (mode === "age") rgb = snap.kind[c] === 1 ? [175, 165, 150] : ramp(AGE_RAMP, snap.age[c]);
     else if (mode === "elevation") rgb = snap.kind[c] === 1 ? [190, 170, 120] : ramp(DEPTH_RAMP, snap.elev[c]);
     else {
-      const pr = plateRGB(snap.own[c]);
+      const pr = plateRGB(snap.uid ? snap.uid[snap.own[c]] : snap.own[c]);
       rgb = snap.kind[c] === 1 ? [pr[0] * 0.7, pr[1] * 0.7, pr[2] * 0.7] : pr;
     }
     const xr = x + 1 < W ? i + 1 : y * W, yd = y + 1 < H ? i + W : -1;

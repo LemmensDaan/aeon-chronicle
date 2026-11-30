@@ -8,7 +8,9 @@
    Prints the numbers every 50 Myr and Earth's for comparison, and writes
    tools/out/plates-<seed>.png: the planet every 100 Myr (rows) as plates, ocean floor age and
    depth (columns). Boundary colours on the plates map: yellow ridge, red subduction, magenta
-   collision, orange rift, grey transform. */
+   collision, orange rift, grey transform. The event columns count rifts through continents, splits
+   of very large plates, old margins that start to sink, old floor that breaks in mid-ocean, continents that join (weld: one continent
+   moves plate; merge: a whole plate joins) in the 50 Myr up to each row. */
 "use strict";
 
 const fs = require("fs");
@@ -50,12 +52,16 @@ for (const seed of SEEDS) {
   const sim = TK.run(seed, { f: F });
   const secs = (performance.now() - t0) / 1000;
   console.log("  ran " + sim.steps + " steps in " + secs.toFixed(1) + " s (" + Math.round(1000 * secs / sim.steps) + " ms a step)");
-  console.log("     Myr  plates  cont%  largest%  pieces  oceanAge  oldest  speed  made km2/yr  sunk km2/yr  hidden%");
+  console.log("     Myr  plates  cont%  largest%  pieces  oceanAge  oldest  speed  made km2/yr  sunk km2/yr  hidden%   rift split margin old weld merge (in the 50 Myr before)");
+  const ev = { rifts: 0, splits: 0, margins: 0, olds: 0, welds: 0, merges: 0 };
   for (const s of sim.snaps) {
     const st = s.stats;
+    for (const k in ev) ev[k] += st[k] || 0;
     if (Math.round(st.t) % 50 !== 0) continue;
     console.log("  " + pad(Math.round(st.t), 6) + pad(st.plates, 8) + pad(r1(100 * st.cont), 7) + pad(r1(100 * st.largest), 10) + pad(st.pieces, 8) +
-      pad(r1(st.oceanAge), 10) + pad(Math.round(st.oceanAgeMax), 8) + pad(r1(st.speed), 7) + pad(r2(st.madeKm2yr), 13) + pad(r2(st.sunkKm2yr), 13) + pad(r1(100 * st.hidden), 9));
+      pad(r1(st.oceanAge), 10) + pad(Math.round(st.oceanAgeMax), 8) + pad(r1(st.speed), 7) + pad(r2(st.madeKm2yr), 13) + pad(r2(st.sunkKm2yr), 13) + pad(r1(100 * st.hidden), 9) +
+      pad(ev.rifts, 7) + pad(ev.splits, 6) + pad(ev.margins, 7) + pad(ev.olds, 4) + pad(ev.welds, 5) + pad(ev.merges, 6));
+    for (const k in ev) ev[k] = 0;
   }
   console.log("  Earth: plates " + EARTH.plates + "; continental crust " + EARTH.cont + "; largest " + EARTH.largest);
   console.log("         ocean floor " + EARTH.oceanAge + "; speed " + EARTH.speed + "; " + EARTH.made);

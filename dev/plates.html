@@ -27,7 +27,7 @@
 </head>
 <body>
 <h1>Deep-time plates</h1>
-<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, piece 2). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Not yet: rifts, continents joining, mountains (continents are flat). The game does not use this yet.</p>
+<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, pieces 2 and 3). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Continents that collide join; plates split along rifts; old ocean floor breaks away and starts to sink. Not yet: mountains (continents are flat). The game does not use this yet.</p>
 
 <div class="bar">
   <label>Seed <input id="seed" value="42"></label>
@@ -77,8 +77,15 @@ function draw() {
     ["ocean floor age", "mean " + r1(s.oceanAge) + ", oldest " + Math.round(s.oceanAgeMax) + " Myr", "mean about 60, oldest about 180"],
     ["plate speed", r1(s.speed) + " cm a year", "4 to 5"],
     ["new ocean floor", r1(s.madeKm2yr) + " km² a year", "about 3"],
+    ["events so far", evText(k), "rifts, splits, old floor that starts to sink, continents joining"],
   ];
   $("stats").innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="color:var(--dim)">${r[2]}</td></tr>`).join("");
+}
+
+function evText(k) {
+  const e = { rifts: 0, splits: 0, margins: 0, olds: 0, welds: 0, merges: 0 };
+  for (let i = 0; i <= k; i++) for (const n in e) e[n] += sim.snaps[i].stats[n] || 0;
+  return e.rifts + " rifts, " + e.splits + " large-plate splits, " + (e.margins + e.olds) + " new trenches, " + (e.welds + e.merges) + " joins";
 }
 
 function setRange() {

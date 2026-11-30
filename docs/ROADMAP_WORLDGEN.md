@@ -8,8 +8,9 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
 
 **Where we are** (updated at the end of every piece, so a new session can start from here):
 - Done: step 1 (Earth climate test); step 3 piece 1 (hex sphere grid); step 3 piece 2 (plates
-  that move, first version, 2026-11-30).
-- Next: step 3 piece 3 (collisions and rifts). Its known faults are listed under piece 2.
+  that move); step 3 piece 3 (collisions and rifts, 2026-11-30).
+- Next: step 3 piece 4 (heights from physics). The crust that stacks up where continents join
+  is already kept (`thick` on each plate) for it. Known faults are listed under piece 3.
 - Later: step 3 pieces 4 and 5, then steps 2 and 5 (small add-ons), then 4, 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
@@ -90,21 +91,40 @@ Order of the pieces, each measured before the next:
    `dev/plates.html` (served, e.g. the `aeon` launch config) or `node tools/plates-report.js`.
    The game does not use it yet. Seed 42 at 40,962 cells: 500 Myr in about 10 to 13 s; speed
    4.5 to 4.8 cm a year and 3.5 to 4.5 km^2 a year of new ocean floor (Earth: 4 to 5, about 3);
-   symmetric age stripes about the ridges, as on Earth's age maps. What is still wrong, for
-   piece 3:
-   - plates only merge (a plate whose floor all sinks is gone) and never split: 12 at the start,
-     5 to 7 at the end (Earth about 15);
-   - the ocean floor gets too old: mean 85 to 100 Myr (Earth about 60), because floor between
-     passive margins never starts to sink;
-   - colliding continents slide under each other and hide (up to 1.7% of the surface);
-   - at 40,962 cells, more floor is made than sinks (about 1 km^2 a year), from cells that two
-     plates' grids map to the same place; the picture does not show it;
-   - the same seed starts the same at 10,242 and 40,962 cells, but the two timelines drift
-     apart after about 100 Myr (small differences grow). So a coarse quick preview will not
-     match the full world exactly; see "How long making a world may take".
-3. **Collisions and rifts:** continents join and split, which gives the supercontinent cycle.
-   Plates split along rifts (above hot mantle under a large continent, or where a plate is
-   pulled two ways), and old ocean floor starts to sink at passive margins.
+   symmetric age stripes about the ridges, as on Earth's age maps. The faults this
+   left (plates never split, floor too old, continents hiding under each other) were fixed in
+   piece 3. Still true: the same seed starts the same at 10,242 and 40,962 cells, but the two
+   timelines drift apart after about 100 Myr (small differences grow), so a coarse quick
+   preview will not match the full world exactly; see "How long making a world may take".
+3. **Collisions and rifts** (done 2026-11-30, in `js/tectonics.js`). Events, at most one split
+   a step, each with a chance per Myr (settings in `DEFAULTS`):
+   - continents that overlap on more than 0.03% of the surface join: the smaller continent
+     moves to the other plate, or the whole plate if the continent is most of it. The doubled
+     crust is kept as `thick` for piece 4;
+   - a rift through a plate's continent, likelier the more continent it carries (above 8% of
+     the surface); a split of plates larger than 20% of the surface. The halves are pushed apart
+     at 2 cm a year;
+   - old ocean floor (over 100 Myr) at its own plate's continent (a passive margin) breaks away
+     and is pushed towards the continent, so it starts to sink; floor over 150 Myr anywhere does
+     the same (mid-ocean, like Izu-Bonin);
+   - tiny ocean holes inside one plate's continent (left when crust moves between plates'
+     grids) are filled, and seas shut inside one plate's continent become continent once their
+     floor averages over 200 Myr (a sediment-filled basin).
+   Speed: a plate is looked up at a cell only if it covered that cell, or one near it, the step
+   before. Seeds 42, 7 and 99 at 40,962 cells (500 Myr in 9 to 16 s):
+   - plates 9 to 18 (Earth about 15); about 30 events in 500 Myr;
+   - mean ocean floor age 40 to 62 Myr (Earth about 60); continental crust steady at 36%;
+   - the largest continent breaks up and joins again (e.g. seed 7: 64%, 33%, 64%, 40% of all
+     continent); no continent hides under another any more.
+   Known faults, for later:
+   - 1 to 5% of the ocean floor is older than 200 Myr (Earth almost none), in large oceans
+     that close slowly; the oldest piece can survive the whole 500 Myr. Many old-floor breaks
+     are tried but fail when one side would be too small;
+   - new ocean floor 6 to 8 km^2 a year (Earth about 3): with 10 to 18 plates at 5 cm a year
+     the ocean is recycled faster than Earth's. The interior heat (step 2) should set the speed;
+   - at 40,962 cells, made exceeds sunk by about 1 km^2 a year (grids that do not line up);
+   - plate boundaries are jagged in places, and the map's polar rows streak (the flat map's
+     projection, not the model).
 4. **Heights from physics:** the crust's thickness, isostasy, the gravity limit and erosion
    (below), replacing the fitted ranges in `planetgen.js`.
 5. **Switch the game over:** today's map becomes the last frame (a GEN_VERSION change). The

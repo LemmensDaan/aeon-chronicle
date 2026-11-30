@@ -770,6 +770,7 @@ they are until then.
 | `js/core.js` | genre-agnostic engine: regions, polities, figures, artifacts, events, chronicle |
 | `js/planetgen.js` | planet terrain (I wrote this; see below) |
 | `js/worldgen.js` | dispatches to `planetgen`; still holds an old planet fallback |
+| `js/hexsphere.js` | the hex sphere grid that the deep-time plates will run on (`AEON.hexsphere`), and the conversion to and from the flat map. Not used by the game yet; `node tools/hexsphere-check.js` checks it |
 | `js/pixelmap.js` | **pixel map renderer** (`AEON.render`), also the 5x7 pixel font |
 | `js/mapfx.js` | **map animations** (`AEON.mapfx`): events shown on the map as playback passes them (see "Map animations") |
 | `js/stats.js`, `css/stats.css` | the statistics sheet over the map (see below) |

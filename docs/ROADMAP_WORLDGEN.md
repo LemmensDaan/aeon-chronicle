@@ -42,7 +42,7 @@ Recommendation: keep that.
   the plate step) can be rewritten in Rust or C and compiled to WebAssembly. Not before
   measuring.
 
-## 1. The real-Earth climate test (M, in progress)
+## 1. The real-Earth climate test (M, done)
 
 Run the climate model on Earth's real terrain and score it against observations: temperature,
 seasonal range, rain, summer rain share, sea surface temperature and Köppen classes. It gives
@@ -65,6 +65,25 @@ it would not show on the map. Instead:
   atmosphere.
 
 ## 3. Plates that move through deep time (XL, the backbone)
+
+Next after step 1 (decided 2026-11-30). Steps 2 and 5 are small add-ons, so they come after the
+plates move. The model to follow is "Procedural Tectonic Planets" (Cortial et al., 2019): plates
+as rigid sets of points that rotate about Euler poles, each point carrying its crust's
+thickness, age and kind, with subduction, collision and rifting as events.
+
+Order of the pieces, each measured before the next:
+1. **The hex sphere grid** and its conversion to the flat map (done 2026-11-30, see the grid
+   under "Decisions so far"). The game does not use it yet.
+2. **Plates that move:** Euler-pole rotation, ridges that make new ocean floor, trenches that
+   remove old floor, ocean depth from the floor's age. A dev page and a node tool show the
+   timeline; the game does not use it yet.
+3. **Collisions and rifts:** continents join and split, which gives the supercontinent cycle.
+4. **Heights from physics:** the crust's thickness, isostasy, the gravity limit and erosion
+   (below), replacing the fitted ranges in `planetgen.js`.
+5. **Switch the game over:** today's map becomes the last frame (a GEN_VERSION change). The
+   realism suite and the Earth test must not get worse.
+
+Until piece 5 the game keeps its current generator and every seed stays the same.
 
 - Plates rotate about Euler poles on the sphere, driven by the heat budget.
 - Continents collide and join (sutures, plateaus, foreland basins); rifts split them; old ocean
@@ -163,10 +182,25 @@ grid squares and must be moved onto the zoomable world.
 
 ## Decisions so far, and what is still open
 
-**Grid: a hex sphere (leaning yes).** A geodesic grid of hexagons, with 12 pentagons, as on a
-football. It is correct on a sphere: every cell is about the same size, there are no
-squeezed poles, and plates can rotate cleanly. It also gives the map its own look. The flat
-map is then a projection of the sphere, and a globe view becomes possible.
+**Grid: a hex sphere (decided 2026-11-30, built in `js/hexsphere.js`).** A geodesic grid of
+hexagons, with 12 pentagons, as on a football. It is correct on a sphere: every cell is about
+the same size, there are no squeezed poles, and plates can rotate cleanly. It also gives the map
+its own look. The flat map is then a projection of the sphere, and a globe view becomes possible.
+- **40,962 cells** (frequency 64), about 120 km apart on an Earth-sized planet. Daan chose this
+  as the minimum for believable ranges, coasts and island arcs; at 10,242 cells (about 240 km)
+  a range like the Andes is one cell wide. The size is a parameter, so a coarser quick preview
+  stays possible.
+- For scale: high-resolution climate models use about 800,000 cells (25 km). A 1:1 Earth at
+  the zoom floor of about 100 m would need about 50 billion cells, so that detail only comes
+  from zoom tiles where you look (step 6).
+- **The climate stays on the flat latitude-longitude grid** (150 x 95). Each snapshot is turned
+  into that grid before the climate runs, so the climate and its Earth score do not change.
+  Moving the climate onto the hexes can wait until a globe view needs it.
+- **Places are unit vectors, not cell numbers**, so seeded events (a rift, a plume) land in the
+  same place at any grid size.
+- Even cells: the points on each icosahedron face are spaced with a sine warp, so the largest
+  cell is 1.17 times the smallest (2.05 without it). `node tools/hexsphere-check.js` checks the
+  grid's shape, the nearest-cell walk, and the conversion to and from the flat map.
 
 **Timeline: 500 million years by default (proposal).**
 - One supercontinent cycle (a supercontinent forming, breaking up and forming again) takes

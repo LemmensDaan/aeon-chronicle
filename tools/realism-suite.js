@@ -8,6 +8,7 @@
 
      node tools/realism-suite.js                     100 seeds from 20001
      node tools/realism-suite.js --n 30 --from 1     30 seeds from 1
+     node tools/realism-suite.js --set '{"tSea":36}' other settings for the plates (tectonics.js)
 
    Output in tools/out/suite/ (gitignored): summary.txt, metrics.json and report.html (a bell
    curve per variable: the worlds' histogram, a normal curve with their mean and spread, and
@@ -30,11 +31,13 @@ function loadEngine() {
   const ctx = { console: console, Math: Math, Date: Date };
   ctx.window = ctx; ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ["js/rng.js", "js/core.js", "js/campaigns.js", "js/fastlayer.js", "js/tribes.js", "js/nudges.js", "js/planetgen.js", "js/worldgen.js", "packs/historical.js", "packs/fantasy.js"])
+  for (const f of ["js/rng.js", "js/hexsphere.js", "js/tectonics.js", "js/core.js", "js/campaigns.js", "js/fastlayer.js", "js/tribes.js", "js/nudges.js", "js/planetgen.js", "js/worldgen.js", "packs/historical.js", "packs/fantasy.js"])
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), ctx, { filename: f });
   return ctx.AEON;
 }
 const AEON = loadEngine();
+/* --set '{"erode":0.1}': other settings for the deep-time plates (js/tectonics.js DEFAULTS) */
+if (opt("--set") && AEON.tectonics) Object.assign(AEON.tectonics.DEFAULTS, JSON.parse(opt("--set")));
 const EARTH = JSON.parse(fs.readFileSync(path.join(__dirname, "earth", "earth-150x95.json"), "utf8"));
 const W = 150, H = 95, N = W * H;
 const LAT = new Float32Array(N), AREA = new Float64Array(N);

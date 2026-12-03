@@ -9,9 +9,10 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
 **Where we are** (updated at the end of every piece, so a new session can start from here):
 - Done: step 1 (Earth climate test); step 3 piece 1 (hex sphere grid); step 3 piece 2 (plates
   that move); step 3 piece 3 (collisions and rifts, 2026-11-30); step 3 piece 4 (heights from
-  physics, 2026-12-02).
-- Next: step 3 piece 5 (switch the game over). Known faults are listed under pieces 3 and 4.
-- Later: steps 2 and 5 (small add-ons), then 4, 6 and 7.
+  physics, 2026-12-02); step 3 piece 5 (the game uses the plates, GEN_VERSION 12, 2026-12-03).
+- Next: steps 2 and 5 (small add-ons: the interior's heat and hotspots; planet settings and
+  moons). Known faults are listed under pieces 3 to 5.
+- Later: steps 4, 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
 
@@ -139,22 +140,29 @@ Order of the pieces, each measured before the next:
      meet, and along a suture for about 40 Myr after they join (India still pushes into Asia);
      joined continents stack their crusts. Island arcs grow where ocean floor sinks under ocean
      floor;
-   - thinning: continent next to ocean floor younger than 15 Myr is stretched (a rifted margin);
+   - thinning: continent next to ocean floor younger than 40 Myr is stretched towards 22 km
+     (a rifted margin), most at the edge and less for 3 cells inland;
+   - a base level: inland ground can only wear down to 0.3 m per km from the nearest coast,
+     so wide continents keep a gentle rise inland instead of sinking to the sea;
    - erosion: about 0.08 km of rock a Myr per km of height, much slower on low plains (by
      (height / 1500 m)^2); the worn rock is laid down off the same plate's coasts up to 200 m
-     below the sea, which builds the shelves;
+     below the sea, which builds the shelves; a drowned lowland inside a continent fills up to
+     the sea's level (a sediment plain, not an inland sea);
+   - distances counted in cells are scaled by the grid's spacing, so the 10,242-cell grid that
+     the game uses gives the same heights as the 40,962-cell one;
    - the gravity limit: ground over 5,000 m / gravity spreads its crust to its neighbours
      (plateaus) and the rest falls away; thick crust (over 40 km) flows slowly sideways. At 3x
      Earth's gravity the highest ground is 1,700 m.
    The starting continents are 28 to 35 km thick (thinner at their edges) with some noise; they
    have no mountains yet, so the first 100 Myr are not like Earth. Seeds 42, 7 and 99 at 40,962
-   cells, over the last 200 Myr (Earth in brackets): land 27 to 36% (29), shelf 3 to 15% of the
-   sea (7.5), mean land height 610 to 950 m (840), continental crust 37 to 39 km (35 to 40), an
-   active margin on 30 to 40% of the continents' coasts in seed 42 (about a third); % of the surface above
-   1,000 m 5 to 11 (8.5), above 2,000 m 2.4 to 4.8 (3.2), above 4,000 m 0.2 to 1.7 (0.6). The
-   tuned values (`tSea`, `oroRate`, `collide`, `erode`, `plain`) were fitted to Earth's curve;
-   the rest are textbook values. `node tools/plates-report.js` prints the heights table; the dev
-   page has height and crust maps. 500 Myr now takes about 44 s on this machine (30 s before).
+   cells, over the last 200 Myr (Earth in brackets; numbers from 2026-12-03, after the piece 5
+   tuning): land 28 to 35% (29), shelf 1 to 8% of the sea (7.5), mean land height 530 to 880 m
+   (840), continental crust 36 to 38 km (35 to 40); % of the surface above 1,000 m 5 to 11
+   (8.5), above 2,000 m 0.8 to 3.6 (3.2), above 4,000 m 0 to 0.9 (0.6). The tuned values
+   (`tSea`, `oroRate`, `collide`, `erode`, `plain`, `riftAge`, `thin`, `grade`) were fitted to
+   Earth's curve and to the realism suite; the rest are textbook values. `node
+   tools/plates-report.js` prints the heights table; the dev page has height and crust maps.
+   500 Myr at 40,962 cells takes 22 to 47 s on this machine.
    Known faults, for later:
    - too much ground between 200 and 1,000 m and land is sensitive to the sea's level (lowlands
      sit just above it): the land share can swing by 9% of the surface within 50 Myr;
@@ -165,10 +173,29 @@ Order of the pieces, each measured before the next:
      swells (Africa's high plateaus) wait for step 2;
    - where piece 3 leaves jagged plate boundaries, a collision zone can show a checkerboard of
      ocean and continent cells.
-5. **Switch the game over:** today's map becomes the last frame (a GEN_VERSION change). The
-   realism suite and the Earth test must not get worse.
-
-Until piece 5 the game keeps its current generator and every seed stays the same.
+5. **Switch the game over** (done 2026-12-03, GEN_VERSION 12). Today's map is the last frame
+   of 500 Myr of plates on the 10,242-cell grid (about 220 km between cells), turned onto the
+   flat 150 x 95 map (`plateTerrain` in `js/planetgen.js`): heights blend the three hex cells
+   round a map cell, plates and continents take the nearest. Each plate's motion, the
+   boundaries' kind and speed, the trenches and the young ranges are passed on in the older
+   generator's terms, so the climate, rivers and labels work as before. The game runs the plates
+   in a Web Worker (`js/plates-worker.js`) behind a progress bar: about 6 s for a new world.
+   Node tools and file:// pages run it directly. The Earth test still hands in Earth's relief
+   and uses the older generator (`legacyTerrain`), so its numbers are unchanged.
+   Realism suite, 100 worlds (seeds 20001 to 20100): Earth inside the worlds' range on 33 of 35
+   variables, the same as before. Land 28.2% (Earth 27.9), mean land height 717 m (727), land
+   above 2,000 m 7.0% (7.0), the spread between worlds narrower than before (land 25 to 32%).
+   Known faults, for later:
+   - outside the range: west coasts too wet (as before) and too little dry-winter climate
+     (Koppen Cw + Dw 3.9%, Earth 8.1; the climate model gives 2.9 on Earth itself, so this is
+     the climate's fault, made visible by smaller continents); the summer share of rain and the
+     shelves (3.0% of the ocean, Earth 4.7) sit near the edge;
+   - worlds are a little less continental: smaller largest landmasses (44% of land, Earth 58),
+     smaller seasonal ranges and less Koppen D;
+   - no hotspots (Hawaii, Iceland) and no mantle swells until step 2;
+   - the 10,242-cell grid is coarse; the 40,962-cell one gives slightly more land (28 to 35%)
+     but takes 4 times as long;
+   - inland seas are rarer than on Earth, since a drowned lowland inside a continent fills up.
 
 - Plates rotate about Euler poles on the sphere, driven by the heat budget.
 - Continents collide and join (sutures, plateaus, foreland basins); rifts split them; old ocean

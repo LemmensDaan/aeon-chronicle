@@ -68,6 +68,9 @@ const DEFAULTS = {
      collide, erode and plain were fitted (2026-12-02) so that seeds 42, 7 and 99 match Earth's
      hypsographic curve; the rest are textbook values. */
   tCont: 35,         /* km: a continent's crust at the start, inland (Earth 35 to 40) */
+  tEdge: 0.25,       /* how far in (in the continents' noise score) the crust thins towards the coast */
+  tEdgeP: 0.5,       /* the shape of that thinning: 1 even, under 1 thin only near the coast */
+  tNoise: 4,         /* km: how much the starting continents' crust varies inland */
   tOcean: 7,         /* km: new ocean crust (Earth 6 to 7) */
   tSea: 35,          /* km: continental crust this thick stands at the datum (sea level when the sea is Earth's) */
   sea: 1,            /* the sea's volume, times Earth's (1.335 billion km^3) */
@@ -75,13 +78,14 @@ const DEFAULTS = {
   hMax: 5000,        /* m: the most that a wide region can stand on Earth (Tibet about 5,000) before it spreads */
   oroRate: 0.1,      /* km of crust a Myr, per cm a year of closing, at a convergent edge of a continent */
   collide: 4,        /* times that where two continents meet */
-  oroDecay: 0.65,    /* each cell (about 120 km) further from the edge thickens this share as fast */
-  oroRings: 4,       /* cells inland that a convergent edge thickens */
+  oroDecay: 0.65,    /* each 112 km further from the edge thickens this share as fast */
+  oroRings: 4,       /* how far inland a convergent edge thickens, in 112 km steps (cells of 40,962) */
   arcRate: 0.08,     /* km a Myr per cm a year: island arcs on the ocean floor that stays at the top */
-  thin: 0.3,         /* km a Myr: continent next to young ocean (under riftAge) is stretched thin */
-  riftAge: 15,       /* Myr */
+  thin: 0.5,         /* km a Myr: continent next to young ocean (under riftAge) is stretched thin */
+  riftAge: 40,       /* Myr: how long a rifted margin goes on stretching (and so sinking) */
   tRift: 22,         /* km: the thinnest that stretching leaves a continent's crust */
   erode: 0.08,       /* per Myr: km of rock worn away a Myr, per km of height above the sea */
+  grade: 0.3,        /* m a km: the slope up from the coast that rivers wear the land down to */
   plain: 1500,       /* m: lower ground wears more slowly, by (height / plain)^2: low plains have little relief */
   suture: 40,        /* Myr: after two continents join, the push along the suture fades over this time (India still pushes into Asia 50 Myr on) */
   shelf: 200,        /* m: worn rock fills the sea off the coast up to this depth */
@@ -97,6 +101,8 @@ const RHO_C = 2.7, RHO_M = 3.3, RHO_W = 1.03;
 const FREE = (RHO_M - RHO_C) / RHO_M;    /* 0.18 */
 const WET = RHO_M / (RHO_M - RHO_W);     /* 1.45 */
 const SEA_KM3 = 1.335e9;                 /* Earth's oceans */
+const REF_KM = Math.sqrt(4 * Math.PI / 40962) * R_KM;   /* 112 km: the spacing of 40,962 cells, which the distances
+                                                       in cells were set for; other grids scale them */
 const B = { NONE: 0, RIDGE: 1, SUBDUCT: 2, COLLIDE: 3, TRANSFORM: 4, RIFT: 5 };
 
 /* ------------------------------------------------------------------ noise ------------- */
@@ -203,8 +209,8 @@ function create(seed, opts) {
     /* the crust thins towards a continent's edge (its shelf and slope) and varies a little inland */
     if (cont) {
       const x = X[3 * c], y = X[3 * c + 1], z = X[3 * c + 2];
-      const inland = Math.max(0, Math.min(1, (score[c] - thr) / 0.25));
-      p.crust[c] = o.tCont - 7 + 7 * Math.sqrt(inland) + 4 * noiseB(x * 2 + 70, y * 2, z * 2, 3);
+      const inland = Math.max(0, Math.min(1, (score[c] - thr) / o.tEdge));
+      p.crust[c] = o.tCont - 7 + 7 * Math.pow(inland, o.tEdgeP) + o.tNoise * noiseB(x * 2 + 70, y * 2, z * 2, 3);
     } else p.crust[c] = o.tOcean;
   }
   /* a first motion for each plate: any pole, a speed of 2 to 7 cm a year, slower the more
@@ -799,7 +805,7 @@ function dryHeights(sim, cr) {
 function seaLevel(sim, z) {
   const N = sim.N, area = sim.g.area, V = sim.o.sea * SEA_KM3 / (R_KM * R_KM);   /* km^3 / km^2: in steradian km */
   let lo = -6000, hi = 6000;
-  for (let it = 0; it < 40; it++) {
+  for (let it = 0; it < 26; it++) {
     const L = (lo + hi) / 2;
     let v = 0;
     for (let c = 0; c < N; c++) if (z[c] < L) v += area[c] * (L - z[c]) * WET / 1000;
@@ -815,6 +821,8 @@ function heights(sim) {
   const o = sim.o, g = sim.g, N = sim.N, X = g.P, start = g.start, nb = g.nb, dt = o.dt;
   const plates = sim.plates, own = sim.own, kind = sim.kind, born = sim.born;
   const cr = crustNow(sim), T = cr.T, z = dryHeights(sim, cr);
+  /* distances were set in cells of 40,962 (112 km); on another grid a cell is 1 / kRef of that */
+  const kRef = REF_KM / (sim.spacing * R_KM), oroDecay = Math.pow(o.oroDecay, 1 / kRef);
 
   /* 1. convergent edges: the closing speed (cm a year, at most 10) at each continent cell that
      stays on top, and at each ocean cell whose neighbour's older floor sinks under it */
@@ -851,10 +859,10 @@ function heights(sim) {
   sim.active = coast ? active / coast : 0;
   /* the squeeze reaches inland across the same plate's continent, less each cell */
   let layer = front;
-  for (let r = 1; r <= o.oroRings && layer.length; r++) {
+  for (let r = 1; r <= Math.max(1, Math.round(o.oroRings * kRef)) && layer.length; r++) {
     const next = [];
     for (const c of layer) {
-      const v = oro[c] * o.oroDecay;
+      const v = oro[c] * oroDecay;
       for (let q = start[c]; q < start[c + 1]; q++) {
         const j = nb[q];
         if (own[j] !== own[c] || kind[j] !== CONT || oro[j] >= v) continue;
@@ -864,19 +872,36 @@ function heights(sim) {
     layer = next;
   }
 
-  /* continent next to young ocean is stretched (a rifted margin), less so one and two cells
-     further in */
+  /* continent next to young ocean is stretched (a rifted margin), less so further in: 0.55 as
+     much 112 km in, 0.3 as much 224 km in */
   const rift = new Float32Array(N);
+  let edge = [];
   for (let c = 0; c < N; c++) {
     if (kind[c] !== CONT) continue;
     for (let q = start[c]; q < start[c + 1]; q++) {
       const j = nb[q];
-      if (kind[j] === OCEAN && sim.t - born[j] < o.riftAge) { rift[c] = 1; break; }
+      if (kind[j] === OCEAN && sim.t - born[j] < o.riftAge) { rift[c] = 1; edge.push(c); break; }
     }
   }
-  for (const [from, to] of [[1, 0.6], [0.6, 0.3]]) for (let c = 0; c < N; c++) {
-    if (rift[c] !== from) continue;
-    for (let q = start[c]; q < start[c + 1]; q++) { const j = nb[q]; if (kind[j] === CONT && rift[j] === 0) rift[j] = to; }
+  for (let r = 1; r < Math.max(1, Math.round(3 * kRef)); r++) {
+    const share = Math.pow(0.55, r / kRef), next = [];
+    for (const c of edge) for (let q = start[c]; q < start[c + 1]; q++) { const j = nb[q]; if (kind[j] === CONT && rift[j] === 0) { rift[j] = share; next.push(j); } }
+    edge = next;
+  }
+
+  /* rivers cannot wear the land below a gentle slope up from the sea: inland, the base they wear
+     down to rises by o.grade m a km of distance from the coast (the Amazon falls about 10 m in
+     270 km; the great plains far inland stand some hundreds of metres up) */
+  const base = new Float32Array(N), spanKm = sim.spacing * R_KM;
+  {
+    const q = [];
+    base.fill(-1);
+    for (let c = 0; c < N; c++) if (z[c] < sim.sea) { base[c] = 0; q.push(c); }
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h];
+      for (let k = start[c]; k < start[c + 1]; k++) { const j = nb[k]; if (base[j] < 0) { base[j] = base[c] + o.grade * spanKm; q.push(j); } }
+    }
+    for (let c = 0; c < N; c++) if (base[c] < 0) base[c] = 0;
   }
 
   /* 2. thicken, stretch and wear down */
@@ -886,7 +911,7 @@ function heights(sim) {
     t += (o.oroRate * oro[c] + o.arcRate * arc[c]) * dt;
     if (rift[c] > 0 && t > o.tRift) t = Math.max(o.tRift, t - o.thin * rift[c] * dt);
     /* wear: about erode x height for high ground, much less on low plains (little relief) */
-    const h = z[c] - L;
+    const h = z[c] - L - base[c];
     if (h > 0) {
       const e = Math.min(o.erode * dt, 1) * h / 1000 * Math.min(1, (h / o.plain) * (h / o.plain));
       t -= e; worn[own[c]] += e * area[c];
@@ -895,17 +920,23 @@ function heights(sim) {
   }
 
   /* the worn rock is laid down off the same plate's coasts, on its drowned continent and on the
-     ocean floor next to it, up to 200 m below the sea (a shelf); what does not fit there is lost
-     to the deep sea */
+     ocean floor next to it, up to 200 m below the sea (a shelf); a drowned continent with no
+     ocean floor beside it (a sea that flooded a plain) fills up to the sea's level and becomes
+     land again. What does not fit is lost to the deep sea. */
   const zShelf = L - o.shelf / WET, room = new Float32Array(N), roomSum = new Float64Array(plates.length);
   for (let c = 0; c < N; c++) {
-    if (z[c] >= zShelf) continue;
-    let near = kind[c] === CONT;
-    if (!near) for (let q = start[c]; q < start[c + 1]; q++) { const j = nb[q]; if (kind[j] === CONT && own[j] === own[c]) { near = true; break; } }
+    if (z[c] >= L) continue;
+    let near = kind[c] === CONT, coast = false;
+    for (let q = start[c]; q < start[c + 1]; q++) {
+      const j = nb[q];
+      if (kind[j] === OCEAN) coast = true;
+      else if (own[j] === own[c]) near = true;
+    }
     if (!near) continue;
+    const top = kind[c] === CONT && !coast ? L + 1 + base[c] : zShelf;
     const zc = z[c] + (T[c] - cr.T0[c]) * 1000 * FREE;
-    if (zc >= zShelf) continue;
-    room[c] = (zShelf - zc) / (1000 * FREE);
+    if (zc >= top) continue;
+    room[c] = (top - zc) / (1000 * FREE);
     roomSum[own[c]] += room[c] * area[c];
   }
   for (let c = 0; c < N; c++) if (room[c] > 0) T[c] += room[c] * Math.min(1, worn[own[c]] / roomSum[own[c]]);
@@ -914,26 +945,10 @@ function heights(sim) {
      its crust to its neighbours on the same plate; thick, hot continental crust flows slowly
      towards thinner crust. Both keep the crust's volume. */
   const zLim = L + o.hMax / o.gravity, kmPerM = 1 / (1000 * FREE);
-  const d = new Float32Array(N), zz = new Float32Array(N);
+  const zz = new Float32Array(N);
   for (let it = 0; it < 4; it++) {
-    d.fill(0);
     for (let c = 0; c < N; c++) zz[c] = z[c] + (T[c] - cr.T0[c]) / kmPerM;
-    for (let c = 0; c < N; c++) {
-      const tc = T[c], zc = zz[c];
-      for (let q = start[c]; q < start[c + 1]; q++) {
-        const j = nb[q];
-        if (j < c || own[j] !== own[c]) continue;
-        const zj = zz[j], hi = Math.max(zc, zj);
-        let f = 0;
-        if (hi > zLim) f = 0.12 * (hi - Math.max(Math.min(zc, zj), zLim)) * Math.sign(zc - zj) * kmPerM;
-        if (kind[c] === CONT && kind[j] === CONT) {
-          const th = Math.max(tc, T[j]);
-          if (th > 40) f += o.flow * dt / 4 * Math.min(1, (th - 40) / 20) * (tc - T[j]);
-        }
-        d[c] -= f; d[j] += f;
-      }
-    }
-    for (let c = 0; c < N; c++) T[c] += d[c];
+    spread(g, own, kind, T, zz, zLim, kmPerM, o.flow * dt / 4 * kRef * kRef);
   }
   /* what still stands above the limit (where thickening outran the spreading) falls and is worn
      away at once */
@@ -967,12 +982,38 @@ function heights(sim) {
   }
 }
 
+/* One pass of spreading: only pairs of neighbours on one plate where one of them stands over the
+   limit, or is continental crust over 40 km thick, can move crust; the rest are skipped. */
+function spread(g, own, kind, T, zz, zLim, kmPerM, flow) {
+  const N = g.N, start = g.start, nb = g.nb;
+  const act = new Uint8Array(N), list = [];
+  for (let c = 0; c < N; c++) if (zz[c] > zLim || (kind[c] === CONT && T[c] > 40)) { act[c] = 1; list.push(c); }
+  const d = new Float32Array(N);
+  for (const c of list) {
+    const tc = T[c], zc = zz[c];
+    for (let q = start[c]; q < start[c + 1]; q++) {
+      const j = nb[q];
+      if ((act[j] && j < c) || own[j] !== own[c]) continue;
+      const zj = zz[j], hi = zc > zj ? zc : zj;
+      let f = 0;
+      if (hi > zLim) { const lo = zc < zj ? zc : zj; f = 0.12 * (hi - (lo > zLim ? lo : zLim)) * (zc > zj ? 1 : -1) * kmPerM; }
+      if (kind[c] === CONT && kind[j] === CONT) {
+        const th = tc > T[j] ? tc : T[j];
+        if (th > 40) f += flow * Math.min(1, (th - 40) / 20) * (tc - T[j]);
+      }
+      d[c] -= f; d[j] += f;
+    }
+  }
+  for (const c of list) { T[c] += d[c]; d[c] = 0; }
+  for (const c of list) for (let q = start[c]; q < start[c + 1]; q++) { const j = nb[q]; if (d[j] !== 0) { T[j] += d[j]; d[j] = 0; } }
+}
+
 /* ---------------------------------------------------------------- snapshots ----------- */
 /* What the map needs at one moment: owner, crust, age, height, the kind of boundary, and the
    numbers that the report compares with Earth. */
 function snapshot(sim) {
   const g = sim.g, N = sim.N, X = g.P, plates = sim.plates, own = sim.own, kind = sim.kind, born = sim.born;
-  const age = new Uint16Array(N), elev = new Int16Array(N), bnd = new Uint8Array(N), crust = new Uint8Array(N);
+  const age = new Uint16Array(N), elev = new Int16Array(N), bnd = new Uint8Array(N), crust = new Uint8Array(N), bsp = new Uint8Array(N);
   let oc = 0, ageSum = 0, ageMax = 0, cont = 0;
   const cr = crustNow(sim), z = dryHeights(sim, cr), L = sim.sea = seaLevel(sim, z), area = g.area;
   const HYPS = [5000, 4000, 3000, 2000, 1000, 500, 200, 0], above = new Float64Array(HYPS.length);
@@ -1014,7 +1055,7 @@ function snapshot(sim) {
       else if (along > 0) kindB = contBoth ? B.COLLIDE : B.SUBDUCT;
       else kindB = contAny ? B.RIFT : B.RIDGE;
     }
-    bnd[c] = kindB;
+    bnd[c] = kindB; bsp[c] = Math.min(255, Math.round(10 * bestV));
   }
   /* the largest continent: cells of continental crust joined edge to edge */
   const seen = new Uint8Array(N), stack = [];
@@ -1048,7 +1089,16 @@ function snapshot(sim) {
   for (const k in sim.counts) sim.counts[k] = 0;
   const uid = new Int32Array(plates.length);
   plates.forEach((p, i) => { uid[i] = p.uid; });
-  return { t: sim.t, uid: uid, own: Int16Array.from(own), kind: Uint8Array.from(kind), age: age, elev: elev, crust: crust, bnd: bnd, sea: L, trench: Uint8Array.from(sim.trench), stats: stats };
+  return { t: sim.t, uid: uid, own: Int16Array.from(own), kind: Uint8Array.from(kind), age: age, elev: elev, crust: crust, bnd: bnd, bsp: bsp, sea: L, trench: Uint8Array.from(sim.trench), stats: stats };
+}
+
+/* What the game's map is made from (planetgen.js): the last snapshot and each plate's motion, as
+   plain numbers and typed arrays, so a Web Worker can hand it over (js/plates-worker.js). */
+function lastFrame(sim) {
+  const s = sim.snaps[sim.snaps.length - 1], NP = sim.plates.length, w = new Float64Array(3 * NP);
+  sim.plates.forEach((p, k) => { w[3 * k] = p.w[0]; w[3 * k + 1] = p.w[1]; w[3 * k + 2] = p.w[2]; });
+  return { seed: String(sim.seed), f: sim.o.f, t: s.t, own: s.own, kind: s.kind, age: s.age, elev: s.elev, crust: s.crust,
+    bnd: s.bnd, bsp: s.bsp, trench: s.trench, sea: s.sea, w: w, uid: s.uid, stats: s.stats };
 }
 
 /* ------------------------------------------------------------------ run --------------- */
@@ -1104,7 +1154,7 @@ function paint(snap, mode, s, out) {
 
 AEON.tectonics = {
   DEFAULTS: DEFAULTS, B: B, OCEAN: OCEAN, CONT: CONT, R_KM: R_KM,
-  create: create, step: step, run: run, depthOfAge: depthOfAge, paint: paint, plateRGB: plateRGB, BND_RGB: BND_RGB,
+  create: create, step: step, run: run, lastFrame: lastFrame, depthOfAge: depthOfAge, CM_YR: CM_YR, paint: paint, plateRGB: plateRGB, BND_RGB: BND_RGB,
   FREE: FREE, WET: WET,
 };
 })();

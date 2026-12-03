@@ -203,304 +203,399 @@ function generate(world, pack, rng) {
     for (let x = 0; x < W; x++) latRad[y * W + x] = lat;
   }
 
-  /* ================================================== 1. plates ======== */
-  const nPlates = rng.int(9, 14);
-  const plateOf = new Int16Array(N).fill(-1);
-  const plates = [];
-  const jitter = new Float32Array(N);
-  for (let i = 0; i < N; i++) jitter[i] = clamp(0.5 + nf(noise, i, 0.09, 3, 0.55) * 1.3, 0, 1);
-  {
-    const heap = Heap(N * 4 + 64);
-    const used = {};
-    for (let p = 0; p < nPlates; p++) {
-      let s;
-      do { s = rng.int(0, N - 1); } while (used[s]);
-      used[s] = true;
-      const dir = rng.range(0, 2 * Math.PI), speed = rng.range(0.35, 1);
-      plates.push({ id: p, seed: s, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed * 0.8,
-                    rate: rng.range(0.6, 1.45), density: rng.next(), area: 0, continental: false });
-      heap.push(0, s * 16 + p);
-    }
-    const cost = new Float64Array(N).fill(Infinity);
-    while (heap.size()) {
-      const c = heap.topKey(), v = heap.pop(), cell = v >> 4, p = v & 15;
-      if (plateOf[cell] !== -1) continue;
-      plateOf[cell] = p; plates[p].area++;
-      for (let k = 0; k < 4; k++) {
-        const n = NB4[cell * 4 + k];
-        if (n < 0 || plateOf[n] !== -1) continue;
-        const nc = c + (0.4 + 1.6 * jitter[n]) / plates[p].rate * (k < 2 ? KX[(cell / W) | 0] : 1);
-        if (nc < cost[n]) { cost[n] = nc; heap.push(nc, n * 16 + p); }
+  /* ================================================== 1-3. the terrain ======
+     From the deep-time plates (js/tectonics.js, docs/ROADMAP_WORLDGEN.md step 3): 500 Myr of
+     plates on the hex sphere, whose last frame is today's map. The game hands in a run made in a
+     Web Worker (planetgen.platesIn); otherwise it runs here. When a test hands in a whole
+     planet's relief (terrainIn), or the plates are not loaded, the older generator below makes
+     the terrain instead (it fitted the heights of its ranges to Earth's by hand). */
+  const terrainIn = AEON.planetgen && AEON.planetgen.terrainIn;
+  function legacyTerrain() {
+    /* ================================================== 1. plates ======== */
+    const nPlates = rng.int(9, 14);
+    const plateOf = new Int16Array(N).fill(-1);
+    const plates = [];
+    const jitter = new Float32Array(N);
+    for (let i = 0; i < N; i++) jitter[i] = clamp(0.5 + nf(noise, i, 0.09, 3, 0.55) * 1.3, 0, 1);
+    {
+      const heap = Heap(N * 4 + 64);
+      const used = {};
+      for (let p = 0; p < nPlates; p++) {
+        let s;
+        do { s = rng.int(0, N - 1); } while (used[s]);
+        used[s] = true;
+        const dir = rng.range(0, 2 * Math.PI), speed = rng.range(0.35, 1);
+        plates.push({ id: p, seed: s, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed * 0.8,
+                      rate: rng.range(0.6, 1.45), density: rng.next(), area: 0, continental: false });
+        heap.push(0, s * 16 + p);
       }
-    }
-  }
-
-  /* ================================================== 2. crust ========= */
-  const cont = new Uint8Array(N);
-  {
-    const target = N * rng.range(0.31, 0.4);
-    let covered = 0;
-    const order = rng.shuffle(plates.slice());
-    for (const pl of order) {
-      if (covered >= target) break;
-      if (pl.area < N * 0.015) continue;
-      pl.continental = true;
-      const want = Math.min(Math.round(pl.area * rng.range(0.4, 0.88)), Math.round(target - covered + pl.area * 0.15));
-      const cells = [];
-      for (let i = 0; i < N; i++) if (plateOf[i] === pl.id) cells.push(i);
-      /* grow a continental core from a random cell, noisily, inside the plate */
-      const start = rng.pick(cells);
-      const heap = Heap(cells.length * 4 + 8);
-      heap.push(0, start);
-      const seen = new Uint8Array(N);
-      seen[start] = 1;
-      let grown = 0;
-      while (heap.size() && grown < want) {
-        const c = heap.topKey(), cell = heap.pop();
-        cont[cell] = 1; grown++;
+      const cost = new Float64Array(N).fill(Infinity);
+      while (heap.size()) {
+        const c = heap.topKey(), v = heap.pop(), cell = v >> 4, p = v & 15;
+        if (plateOf[cell] !== -1) continue;
+        plateOf[cell] = p; plates[p].area++;
         for (let k = 0; k < 4; k++) {
           const n = NB4[cell * 4 + k];
-          if (n < 0 || seen[n] || plateOf[n] !== pl.id) continue;
-          seen[n] = 1;
-          heap.push(c + (0.3 + jitter[n] * 2.2 + rng.next() * 0.4) * (k < 2 ? KX[(cell / W) | 0] : 1), n);
+          if (n < 0 || plateOf[n] !== -1) continue;
+          const nc = c + (0.4 + 1.6 * jitter[n]) / plates[p].rate * (k < 2 ? KX[(cell / W) | 0] : 1);
+          if (nc < cost[n]) { cost[n] = nc; heap.push(nc, n * 16 + p); }
         }
       }
-      covered += grown;
     }
-  }
 
-  /* ================================================== 3. tectonics ===== */
-  /* For each boundary cell, the strongest interaction with a neighbouring plate
-     decides an effect: { amp, width, peak } spread inland along the plate. */
-  /* effAmp is the effect's strength on the old unitless scale (what later stages read as
-     `uplift`); effM is its height in metres, which builds the elevation */
-  const effAmp = new Float32Array(N), effM = new Float32Array(N), effW = new Float32Array(N), effPeak = new Float32Array(N), effOther = new Int16Array(N);
-  const isSource = new Uint8Array(N), ridge = new Uint8Array(N), effArc = new Uint8Array(N);
-  const stress = new Float32Array(N);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, A = plates[plateOf[i]];
-    let best = 0, bm = 0, bw = 0, bp = 0, bo = 0, ba = 0;
-    for (let k = 0; k < 4; k++) {
-      const j = NB4[i * 4 + k];
-      if (j < 0 || plateOf[j] === plateOf[i]) continue;
-      const B = plates[plateOf[j]];
-      const jx = j % W, jy = (j / W) | 0;
-      const nx = dxw(x, jx), ny = jy - y;
-      const c = clamp((A.vx - B.vx) * nx + (A.vy - B.vy) * ny, -1.6, 1.6);   /* + = converging */
-      const ci = cont[i], cj = cont[j];
-      let amp = 0, m = 0, w = 1, pk = 0, arc = 0;
-      if (c > 0) {
-        /* the ranges' heights and widths are fitted so the worlds' land heights match Earth's (a
-           belt ~900 km across for a collision, ~500 km for an Andean margin); a physical version,
-           from the crust's thickness, its floating (isostasy), its strength under the planet's
-           gravity, its age and erosion by rain, belongs to the deep-time plates
-           (docs/ROADMAP_WORLDGEN.md) */
-        if (ci && cj) { amp = 0.44 * c; m = 4000 * c; w = 3.4; pk = 1; }                   /* collision orogeny */
-        else if (ci && !cj) { amp = 0.36 * c; m = 3800 * c; w = 2.0; pk = 2; }             /* andean margin */
-        else if (!ci && cj) { amp = -0.17 * c; m = -2500 * c; w = 1.2; pk = 0; }           /* trench, subducting */
-        /* island arc: its volcanoes stand about as high whatever the plates' speed (Japan, the
-           Aleutians, the Lesser Antilles), so the arc rises from the deep floor to near the sea and
-           its peaks break the surface as a chain of islands (below) */
-        else if (A.density < B.density) { amp = 0.3 * c; m = 3800 + 2600 * Math.min(c, 1); w = 1.6 + 0.6 * Math.min(c, 1); pk = 1; arc = 1; }
-        else { amp = -0.15 * c; m = -2500 * c; w = 1.2; pk = 0; }
-      } else if (c < 0) {
-        if (ci) { amp = 0.12 * c; m = 1400 * c; w = 1.6; pk = 0; }                          /* continental rift */
-        else { amp = -0.08 * c; m = 0; w = 2.6; pk = 0; }       /* mid-ocean ridge: its height is the young floor's (below) */
+    /* ================================================== 2. crust ========= */
+    const cont = new Uint8Array(N);
+    {
+      const target = N * rng.range(0.31, 0.4);
+      let covered = 0;
+      const order = rng.shuffle(plates.slice());
+      for (const pl of order) {
+        if (covered >= target) break;
+        if (pl.area < N * 0.015) continue;
+        pl.continental = true;
+        const want = Math.min(Math.round(pl.area * rng.range(0.4, 0.88)), Math.round(target - covered + pl.area * 0.15));
+        const cells = [];
+        for (let i = 0; i < N; i++) if (plateOf[i] === pl.id) cells.push(i);
+        /* grow a continental core from a random cell, noisily, inside the plate */
+        const start = rng.pick(cells);
+        const heap = Heap(cells.length * 4 + 8);
+        heap.push(0, start);
+        const seen = new Uint8Array(N);
+        seen[start] = 1;
+        let grown = 0;
+        while (heap.size() && grown < want) {
+          const c = heap.topKey(), cell = heap.pop();
+          cont[cell] = 1; grown++;
+          for (let k = 0; k < 4; k++) {
+            const n = NB4[cell * 4 + k];
+            if (n < 0 || seen[n] || plateOf[n] !== pl.id) continue;
+            seen[n] = 1;
+            heap.push(c + (0.3 + jitter[n] * 2.2 + rng.next() * 0.4) * (k < 2 ? KX[(cell / W) | 0] : 1), n);
+          }
+        }
+        covered += grown;
       }
-      if (Math.abs(amp) > Math.abs(best)) { best = amp; bm = m; bw = w; bp = pk; bo = plateOf[j]; ba = arc; }
-      stress[i] = Math.max(stress[i], Math.abs(c));
-      if (c < 0 && !ci && !cj) ridge[i] = 1;
     }
-    if (best !== 0) { isSource[i] = 1; effAmp[i] = best; effM[i] = bm; effW[i] = bw; effPeak[i] = bp; effOther[i] = bo; effArc[i] = ba; }
-  }
-  /* spread each effect inland within its own plate (multi-source BFS) */
-  const srcOf = new Int32Array(N).fill(-1), dist = new Float32Array(N).fill(Infinity);
-  {
-    const heap = Heap(N * 5 + 8);
-    for (let i = 0; i < N; i++) if (isSource[i]) { srcOf[i] = i; dist[i] = 0; heap.push(0, i); }
-    while (heap.size()) {
-      const d0 = heap.topKey(), c = heap.pop();
-      if (d0 > dist[c] || d0 > 12) continue;
-      const kx = KX[(c / W) | 0];
+
+    /* ================================================== 3. tectonics ===== */
+    /* For each boundary cell, the strongest interaction with a neighbouring plate
+       decides an effect: { amp, width, peak } spread inland along the plate. */
+    /* effAmp is the effect's strength on the old unitless scale (what later stages read as
+       `uplift`); effM is its height in metres, which builds the elevation */
+    const effAmp = new Float32Array(N), effM = new Float32Array(N), effW = new Float32Array(N), effPeak = new Float32Array(N), effOther = new Int16Array(N);
+    const isSource = new Uint8Array(N), ridge = new Uint8Array(N), effArc = new Uint8Array(N);
+    const stress = new Float32Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, A = plates[plateOf[i]];
+      let best = 0, bm = 0, bw = 0, bp = 0, bo = 0, ba = 0;
       for (let k = 0; k < 4; k++) {
-        const n = NB4[c * 4 + k];
-        if (n < 0 || plateOf[n] !== plateOf[c]) continue;
-        const nd = d0 + (k < 2 ? kx : 1);
-        if (nd < dist[n]) { dist[n] = nd; srcOf[n] = srcOf[c]; heap.push(nd, n); }
+        const j = NB4[i * 4 + k];
+        if (j < 0 || plateOf[j] === plateOf[i]) continue;
+        const B = plates[plateOf[j]];
+        const jx = j % W, jy = (j / W) | 0;
+        const nx = dxw(x, jx), ny = jy - y;
+        const c = clamp((A.vx - B.vx) * nx + (A.vy - B.vy) * ny, -1.6, 1.6);   /* + = converging */
+        const ci = cont[i], cj = cont[j];
+        let amp = 0, m = 0, w = 1, pk = 0, arc = 0;
+        if (c > 0) {
+          /* the ranges' heights and widths are fitted so the worlds' land heights match Earth's (a
+             belt ~900 km across for a collision, ~500 km for an Andean margin); a physical version,
+             from the crust's thickness, its floating (isostasy), its strength under the planet's
+             gravity, its age and erosion by rain, belongs to the deep-time plates
+             (docs/ROADMAP_WORLDGEN.md) */
+          if (ci && cj) { amp = 0.44 * c; m = 4000 * c; w = 3.4; pk = 1; }                   /* collision orogeny */
+          else if (ci && !cj) { amp = 0.36 * c; m = 3800 * c; w = 2.0; pk = 2; }             /* andean margin */
+          else if (!ci && cj) { amp = -0.17 * c; m = -2500 * c; w = 1.2; pk = 0; }           /* trench, subducting */
+          /* island arc: its volcanoes stand about as high whatever the plates' speed (Japan, the
+             Aleutians, the Lesser Antilles), so the arc rises from the deep floor to near the sea and
+             its peaks break the surface as a chain of islands (below) */
+          else if (A.density < B.density) { amp = 0.3 * c; m = 3800 + 2600 * Math.min(c, 1); w = 1.6 + 0.6 * Math.min(c, 1); pk = 1; arc = 1; }
+          else { amp = -0.15 * c; m = -2500 * c; w = 1.2; pk = 0; }
+        } else if (c < 0) {
+          if (ci) { amp = 0.12 * c; m = 1400 * c; w = 1.6; pk = 0; }                          /* continental rift */
+          else { amp = -0.08 * c; m = 0; w = 2.6; pk = 0; }       /* mid-ocean ridge: its height is the young floor's (below) */
+        }
+        if (Math.abs(amp) > Math.abs(best)) { best = amp; bm = m; bw = w; bp = pk; bo = plateOf[j]; ba = arc; }
+        stress[i] = Math.max(stress[i], Math.abs(c));
+        if (c < 0 && !ci && !cj) ridge[i] = 1;
+      }
+      if (best !== 0) { isSource[i] = 1; effAmp[i] = best; effM[i] = bm; effW[i] = bw; effPeak[i] = bp; effOther[i] = bo; effArc[i] = ba; }
+    }
+    /* spread each effect inland within its own plate (multi-source BFS) */
+    const srcOf = new Int32Array(N).fill(-1), dist = new Float32Array(N).fill(Infinity);
+    {
+      const heap = Heap(N * 5 + 8);
+      for (let i = 0; i < N; i++) if (isSource[i]) { srcOf[i] = i; dist[i] = 0; heap.push(0, i); }
+      while (heap.size()) {
+        const d0 = heap.topKey(), c = heap.pop();
+        if (d0 > dist[c] || d0 > 12) continue;
+        const kx = KX[(c / W) | 0];
+        for (let k = 0; k < 4; k++) {
+          const n = NB4[c * 4 + k];
+          if (n < 0 || plateOf[n] !== plateOf[c]) continue;
+          const nd = d0 + (k < 2 ? kx : 1);
+          if (nd < dist[n]) { dist[n] = nd; srcOf[n] = srcOf[c]; heap.push(nd, n); }
+        }
       }
     }
-  }
-  const uplift = new Float32Array(N), upliftM = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    const s = srcOf[i];
-    if (s < 0) continue;
-    const d = dist[i], w = effW[s], pk = effPeak[s], f = Math.exp(-((d - pk) * (d - pk)) / (w * w));
-    uplift[i] = effAmp[s] * f;
-    upliftM[i] = effM[s] * f;
-  }
-
-  /* hotspots: volcanic chains dragged out behind the moving plate */
-  const hotspots = [];
-  /* 3 to 5: Earth has some 40 to 50, but each chain here runs over many cells, and more would
-     crowd the sea with them */
-  const nHot = rng.int(3, 5);
-  for (let h = 0; h < nHot; h++) {
-    const s = rng.int(0, N - 1), pl = plates[plateOf[s]];
-    const sp = Math.hypot(pl.vx, pl.vy) || 1, dx = -pl.vx / sp, dy = -pl.vy / sp;
-    const len = rng.int(4, 9), sx = s % W, sy = (s / W) | 0;
-    hotspots.push({ x: sx, y: sy });
-    for (let k = 0; k <= len; k++) {
-      const cy = sy + dy * k * 2.3, kh = KX[clamp(Math.round(cy), 0, H - 1)], cx = sx + dx * k * 2.3 / kh, ex = Math.ceil(2 / kh);
-      const amp = 0.27 * Math.exp(-k * 0.33) * (cont[s] ? 0.4 : 1);
-      const ampM = 6500 * Math.exp(-k * 0.33) * (cont[s] ? 0.35 : 1);
-      for (let oy = -2; oy <= 2; oy++) for (let ox = -ex; ox <= ex; ox++) {
-        const yy = Math.round(cy) + oy;
-        if (yy < 0 || yy >= H) continue;
-        const i = yy * W + wx(Math.round(cx) + ox);
-        const r2 = ox * kh * ox * kh + oy * oy;
-        uplift[i] += amp * Math.exp(-r2 / 1.4);
-        upliftM[i] += ampM * Math.exp(-r2 / 1.4);
-      }
-    }
-  }
-
-  /* a straight plate boundary can leave a one-cell-wide wall; belts should be broad */
-  for (const u of [uplift, upliftM]) {
-    const soft = blurWrap(u, W, H, 1, KX);
-    for (let i = 0; i < N; i++) u[i] = u[i] * 0.45 + soft[i] * 0.55;
-  }
-
-  /* ----- assemble elevation, in metres above sea level -----
-     The sea is at 0 m for every world and the crust decides what lies above it
-     (docs/WORLDGEN_REALISM.md, fixes 4 and 5):
-     - continental crust stands a few hundred metres up, lower toward its edges, so about a
-       quarter of it is shelf sea 40-220 m deep (marginal seas, shelf islands)
-     - the ocean floor deepens as it ages and cools, from 2.6 km at the ridges to ~5 km at
-       100 million years, levelling off near 5.5 km (a cell is ~267 km, sea floor spreads ~25 km
-       a million years: ~10.7 Myr a cell), with
-       the continental slope at the foot of every shelf
-     - the plate boundaries add their heights in metres: ranges, arcs, trenches, rifts */
-  /* distance in cells over 8 neighbours (diagonals sqrt 2), so the floor's age lines run round,
-     not in diamonds */
-  const bfs = function (from, through, cap) {
-    const d = new Float32Array(N).fill(cap), heap = Heap(N * 8 + 8);
-    for (let i = 0; i < N; i++) if (from(i)) { d[i] = 0; heap.push(0, i); }
-    while (heap.size()) {
-      const k0 = heap.topKey(), c = heap.pop();
-      if (k0 > d[c]) continue;
-      for (let k = 0; k < 8; k++) {
-        const kx = KX[(c / W) | 0], n = NB8[c * 8 + k], nd = d[c] + (k < 2 ? kx : k < 4 ? 1 : Math.hypot(kx, 1));
-        if (n >= 0 && through(n) && nd < d[n]) { d[n] = nd; heap.push(nd, n); }
-      }
-    }
-    return d;
-  };
-  const dCont = bfs((i) => !cont[i], (i) => cont[i], 30);         /* 1 on a continent's edge */
-  const dFoot = bfs((i) => cont[i], (i) => !cont[i], 30);         /* 1 at the foot of its slope */
-  const dRidge = bfs((i) => ridge[i], (i) => !cont[i], 40);       /* cells of sea floor from a ridge */
-  /* behind the ranges the crust stands higher: uplands and plateaus */
-  const halo = blurWrap(upliftM.map(function (v) { return Math.max(0, v); }), W, H, 3, KX);
-  /* ----- continental geology -----
-     A continent is a patchwork of provinces welded together over its history: old shields (a
-     few hundred metres, worn flat), sedimentary platforms (the great lowland plains) and a few
-     broad swells (East Africa). Where two provinces were welded an old range has worn down to
-     hills (Appalachians, Urals). Behind a young collision the overriding plate is pushed up into
-     a plateau (Tibet, the Altiplano behind the Andes), and in front of each young range a
-     foreland basin sinks under its debris (Ganges, Po, Chaco). */
-  const geoBase = new Float32Array(N).fill(300), suture = new Float32Array(N), plateau = new Float32Array(N), foreland = new Float32Array(N);
-  {
-    const prov = new Int32Array(N).fill(-1), cells = [];
-    for (let i = 0; i < N; i++) if (cont[i]) cells.push(i);
-    const nProv = clamp(Math.round(cells.length / 110), 3, 120), base = [];
-    const heap = Heap(N * 8 + 256), cost = new Float32Array(N).fill(Infinity);
-    for (let p = 0; p < nProv && cells.length; p++) {
-      const s = rng.pick(cells), r = rng.next();
-      base.push(r < 0.5 ? rng.range(10, 160) : r < 0.87 ? rng.range(220, 500) : rng.range(700, 1200));
-      cost[s] = 0; heap.push(0, s * 128 + p);
-    }
-    while (heap.size()) {
-      const c0 = heap.topKey(), v = heap.pop(), c = (v / 128) | 0, p = v % 128;
-      if (prov[c] >= 0) continue;
-      prov[c] = p;
-      for (let k = 0; k < 4; k++) {
-        const n = NB4[c * 4 + k];
-        if (n < 0 || !cont[n] || prov[n] >= 0) continue;
-        const nc = c0 + 0.5 + jitter[n] * 1.5;
-        if (nc < cost[n]) { cost[n] = nc; heap.push(nc, n * 128 + p); }
-      }
-    }
-    for (let i = 0; i < N; i++) geoBase[i] = prov[i] >= 0 ? base[prov[i]] : cont[i] ? 300 : 150;
-    geoBase.set(blurWrap(geoBase, W, H, 2, KX));
-    /* about half the provinces' seams are old ranges, each worn to its own height */
-    const seam = new Map();
-    for (let i = 0; i < N; i++) {
-      if (prov[i] < 0) continue;
-      for (let k = 0; k < 4; k++) {
-        const n = NB4[i * 4 + k];
-        if (n < 0 || prov[n] < 0 || prov[n] === prov[i]) continue;
-        const key = Math.min(prov[i], prov[n]) * 128 + Math.max(prov[i], prov[n]);
-        if (!seam.has(key)) seam.set(key, rng.next() < 0.5 ? rng.range(500, 1400) : 0);
-        suture[i] = Math.max(suture[i], seam.get(key));
-      }
-    }
-    suture.set(blurWrap(suture, W, H, 1, KX));
-    /* plateaus and foreland basins from the young ranges, by distance from their plate boundary */
+    const uplift = new Float32Array(N), upliftM = new Float32Array(N);
     for (let i = 0; i < N; i++) {
       const s = srcOf[i];
-      if (s < 0 || !cont[i] || effM[s] < 1500) continue;
-      const d = dist[i], pk = effPeak[s], w = effW[s];
-      const over = pk === 2 || plates[plateOf[i]].density < plates[effOther[s]].density;
-      if (over) {
-        const far = pk + 1.3 * w;
-        plateau[i] = effM[s] * (pk === 2 ? 0.35 : 0.5) * (d <= far ? 1 : Math.exp(-((d - far) * (d - far)) / (0.6 * w * w)));
+      if (s < 0) continue;
+      const d = dist[i], w = effW[s], pk = effPeak[s], f = Math.exp(-((d - pk) * (d - pk)) / (w * w));
+      uplift[i] = effAmp[s] * f;
+      upliftM[i] = effM[s] * f;
+    }
+
+    /* hotspots: volcanic chains dragged out behind the moving plate */
+    const hotspots = [];
+    /* 3 to 5: Earth has some 40 to 50, but each chain here runs over many cells, and more would
+       crowd the sea with them */
+    const nHot = rng.int(3, 5);
+    for (let h = 0; h < nHot; h++) {
+      const s = rng.int(0, N - 1), pl = plates[plateOf[s]];
+      const sp = Math.hypot(pl.vx, pl.vy) || 1, dx = -pl.vx / sp, dy = -pl.vy / sp;
+      const len = rng.int(4, 9), sx = s % W, sy = (s / W) | 0;
+      hotspots.push({ x: sx, y: sy });
+      for (let k = 0; k <= len; k++) {
+        const cy = sy + dy * k * 2.3, kh = KX[clamp(Math.round(cy), 0, H - 1)], cx = sx + dx * k * 2.3 / kh, ex = Math.ceil(2 / kh);
+        const amp = 0.27 * Math.exp(-k * 0.33) * (cont[s] ? 0.4 : 1);
+        const ampM = 6500 * Math.exp(-k * 0.33) * (cont[s] ? 0.35 : 1);
+        for (let oy = -2; oy <= 2; oy++) for (let ox = -ex; ox <= ex; ox++) {
+          const yy = Math.round(cy) + oy;
+          if (yy < 0 || yy >= H) continue;
+          const i = yy * W + wx(Math.round(cx) + ox);
+          const r2 = ox * kh * ox * kh + oy * oy;
+          uplift[i] += amp * Math.exp(-r2 / 1.4);
+          upliftM[i] += ampM * Math.exp(-r2 / 1.4);
+        }
       }
-      const c0 = over ? pk + 2.4 * w : pk + 1.1 * w;
-      foreland[i] = -350 * Math.exp(-((d - c0) * (d - c0)) / 2.5);
     }
-  }
-  const hm = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    let h;
-    if (cont[i]) {
-      /* the province's level, its old ranges (worn, ridged), plateau and foreland, a gentle swell
-         over all so the plains drain, and the drop toward the continent's edge */
-      const worn = suture[i] * (0.5 + 0.9 * noise2.ridged(CX[i] * 0.3, CY[i] * 0.3, CZ[i] * 0.3, 3));
-      h = geoBase[i] + worn + plateau[i] * (1 - clamp(upliftM[i] / Math.max(1, plateau[i] * 2), 0, 1) * 0.5) + foreland[i]
-          + 0.1 * halo[i] + 260 * nf(noise, i, 0.035, 4, 0.5) + 140 * nf(noise3, i, 0.14, 3, 0.5) - 900 * Math.exp(-(dCont[i] - 1) / 1.6);
-    } else {
-      h = -(2600 + 2900 * (1 - Math.exp(-dRidge[i] * 10.7 / 60)));
-      if (dFoot[i] <= 1) h = Math.max(h, -3000);
-      h += 250 * nf(noise3, i, 0.14, 3, 0.5);
+
+    /* a straight plate boundary can leave a one-cell-wide wall; belts should be broad */
+    for (const u of [uplift, upliftM]) {
+      const soft = blurWrap(u, W, H, 1, KX);
+      for (let i = 0; i < N; i++) u[i] = u[i] * 0.45 + soft[i] * 0.55;
     }
-    const mtn = clamp(upliftM[i] / 1500, 0, 1);
-    /* an island arc is a chain, not a wall: its height rises and falls along it, so it breaks
-       into islands of mixed sizes with straits between them */
-    if (srcOf[i] >= 0 && effArc[srcOf[i]]) h += upliftM[i] * (clamp(0.8 + 1.5 * nf(noise3, i, 0.3, 2, 0.5), 0.3, 1.4) - 1);
-    h += upliftM[i] + (noise2.ridged(CX[i] * 0.16, CY[i] * 0.16, CZ[i] * 0.16, 4) - 0.55) * 1800 * mtn;
-    /* the highest ranges grow more slowly than the push under them (erosion, gravity) */
-    if (h > 5000) h = 5000 + (h - 5000) * 0.4;
-    /* continental crust below the sea is shelf (a rift may sink deeper) */
-    if (cont[i] && h < 0 && upliftM[i] > -300) {
-      h = -40 - 180 * (1 - Math.exp(h / 400));
-      /* a cell is ~270 km and a shelf averages ~80 km: where the crust meets the ocean floor the
-         cell holds the shelf break and the slope too, so it averages deeper than 200 m; where
-         the noise is high the shelf runs wide (Siberia, Sunda, Patagonia) and stays shallow */
-      const edge = clamp(2 - dCont[i], 0, 1), wide = clamp(0.5 + nf(noise2, i, 0.08, 2, 0.5), 0, 1);
-      h -= edge * (1 - wide) * 1500;
+
+    /* ----- assemble elevation, in metres above sea level -----
+       The sea is at 0 m for every world and the crust decides what lies above it
+       (docs/WORLDGEN_REALISM.md, fixes 4 and 5):
+       - continental crust stands a few hundred metres up, lower toward its edges, so about a
+         quarter of it is shelf sea 40-220 m deep (marginal seas, shelf islands)
+       - the ocean floor deepens as it ages and cools, from 2.6 km at the ridges to ~5 km at
+         100 million years, levelling off near 5.5 km (a cell is ~267 km, sea floor spreads ~25 km
+         a million years: ~10.7 Myr a cell), with
+         the continental slope at the foot of every shelf
+       - the plate boundaries add their heights in metres: ranges, arcs, trenches, rifts */
+    /* distance in cells over 8 neighbours (diagonals sqrt 2), so the floor's age lines run round,
+       not in diamonds */
+    const bfs = function (from, through, cap) {
+      const d = new Float32Array(N).fill(cap), heap = Heap(N * 8 + 8);
+      for (let i = 0; i < N; i++) if (from(i)) { d[i] = 0; heap.push(0, i); }
+      while (heap.size()) {
+        const k0 = heap.topKey(), c = heap.pop();
+        if (k0 > d[c]) continue;
+        for (let k = 0; k < 8; k++) {
+          const kx = KX[(c / W) | 0], n = NB8[c * 8 + k], nd = d[c] + (k < 2 ? kx : k < 4 ? 1 : Math.hypot(kx, 1));
+          if (n >= 0 && through(n) && nd < d[n]) { d[n] = nd; heap.push(nd, n); }
+        }
+      }
+      return d;
+    };
+    const dCont = bfs((i) => !cont[i], (i) => cont[i], 30);         /* 1 on a continent's edge */
+    const dFoot = bfs((i) => cont[i], (i) => !cont[i], 30);         /* 1 at the foot of its slope */
+    const dRidge = bfs((i) => ridge[i], (i) => !cont[i], 40);       /* cells of sea floor from a ridge */
+    /* behind the ranges the crust stands higher: uplands and plateaus */
+    const halo = blurWrap(upliftM.map(function (v) { return Math.max(0, v); }), W, H, 3, KX);
+    /* ----- continental geology -----
+       A continent is a patchwork of provinces welded together over its history: old shields (a
+       few hundred metres, worn flat), sedimentary platforms (the great lowland plains) and a few
+       broad swells (East Africa). Where two provinces were welded an old range has worn down to
+       hills (Appalachians, Urals). Behind a young collision the overriding plate is pushed up into
+       a plateau (Tibet, the Altiplano behind the Andes), and in front of each young range a
+       foreland basin sinks under its debris (Ganges, Po, Chaco). */
+    const geoBase = new Float32Array(N).fill(300), suture = new Float32Array(N), plateau = new Float32Array(N), foreland = new Float32Array(N);
+    {
+      const prov = new Int32Array(N).fill(-1), cells = [];
+      for (let i = 0; i < N; i++) if (cont[i]) cells.push(i);
+      const nProv = clamp(Math.round(cells.length / 110), 3, 120), base = [];
+      const heap = Heap(N * 8 + 256), cost = new Float32Array(N).fill(Infinity);
+      for (let p = 0; p < nProv && cells.length; p++) {
+        const s = rng.pick(cells), r = rng.next();
+        base.push(r < 0.5 ? rng.range(10, 160) : r < 0.87 ? rng.range(220, 500) : rng.range(700, 1200));
+        cost[s] = 0; heap.push(0, s * 128 + p);
+      }
+      while (heap.size()) {
+        const c0 = heap.topKey(), v = heap.pop(), c = (v / 128) | 0, p = v % 128;
+        if (prov[c] >= 0) continue;
+        prov[c] = p;
+        for (let k = 0; k < 4; k++) {
+          const n = NB4[c * 4 + k];
+          if (n < 0 || !cont[n] || prov[n] >= 0) continue;
+          const nc = c0 + 0.5 + jitter[n] * 1.5;
+          if (nc < cost[n]) { cost[n] = nc; heap.push(nc, n * 128 + p); }
+        }
+      }
+      for (let i = 0; i < N; i++) geoBase[i] = prov[i] >= 0 ? base[prov[i]] : cont[i] ? 300 : 150;
+      geoBase.set(blurWrap(geoBase, W, H, 2, KX));
+      /* about half the provinces' seams are old ranges, each worn to its own height */
+      const seam = new Map();
+      for (let i = 0; i < N; i++) {
+        if (prov[i] < 0) continue;
+        for (let k = 0; k < 4; k++) {
+          const n = NB4[i * 4 + k];
+          if (n < 0 || prov[n] < 0 || prov[n] === prov[i]) continue;
+          const key = Math.min(prov[i], prov[n]) * 128 + Math.max(prov[i], prov[n]);
+          if (!seam.has(key)) seam.set(key, rng.next() < 0.5 ? rng.range(500, 1400) : 0);
+          suture[i] = Math.max(suture[i], seam.get(key));
+        }
+      }
+      suture.set(blurWrap(suture, W, H, 1, KX));
+      /* plateaus and foreland basins from the young ranges, by distance from their plate boundary */
+      for (let i = 0; i < N; i++) {
+        const s = srcOf[i];
+        if (s < 0 || !cont[i] || effM[s] < 1500) continue;
+        const d = dist[i], pk = effPeak[s], w = effW[s];
+        const over = pk === 2 || plates[plateOf[i]].density < plates[effOther[s]].density;
+        if (over) {
+          const far = pk + 1.3 * w;
+          plateau[i] = effM[s] * (pk === 2 ? 0.35 : 0.5) * (d <= far ? 1 : Math.exp(-((d - far) * (d - far)) / (0.6 * w * w)));
+        }
+        const c0 = over ? pk + 2.4 * w : pk + 1.1 * w;
+        foreland[i] = -350 * Math.exp(-((d - c0) * (d - c0)) / 2.5);
+      }
     }
-    hm[i] = h;
+    const hm = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      let h;
+      if (cont[i]) {
+        /* the province's level, its old ranges (worn, ridged), plateau and foreland, a gentle swell
+           over all so the plains drain, and the drop toward the continent's edge */
+        const worn = suture[i] * (0.5 + 0.9 * noise2.ridged(CX[i] * 0.3, CY[i] * 0.3, CZ[i] * 0.3, 3));
+        h = geoBase[i] + worn + plateau[i] * (1 - clamp(upliftM[i] / Math.max(1, plateau[i] * 2), 0, 1) * 0.5) + foreland[i]
+            + 0.1 * halo[i] + 260 * nf(noise, i, 0.035, 4, 0.5) + 140 * nf(noise3, i, 0.14, 3, 0.5) - 900 * Math.exp(-(dCont[i] - 1) / 1.6);
+      } else {
+        h = -(2600 + 2900 * (1 - Math.exp(-dRidge[i] * 10.7 / 60)));
+        if (dFoot[i] <= 1) h = Math.max(h, -3000);
+        h += 250 * nf(noise3, i, 0.14, 3, 0.5);
+      }
+      const mtn = clamp(upliftM[i] / 1500, 0, 1);
+      /* an island arc is a chain, not a wall: its height rises and falls along it, so it breaks
+         into islands of mixed sizes with straits between them */
+      if (srcOf[i] >= 0 && effArc[srcOf[i]]) h += upliftM[i] * (clamp(0.8 + 1.5 * nf(noise3, i, 0.3, 2, 0.5), 0.3, 1.4) - 1);
+      h += upliftM[i] + (noise2.ridged(CX[i] * 0.16, CY[i] * 0.16, CZ[i] * 0.16, 4) - 0.55) * 1800 * mtn;
+      /* the highest ranges grow more slowly than the push under them (erosion, gravity) */
+      if (h > 5000) h = 5000 + (h - 5000) * 0.4;
+      /* continental crust below the sea is shelf (a rift may sink deeper) */
+      if (cont[i] && h < 0 && upliftM[i] > -300) {
+        h = -40 - 180 * (1 - Math.exp(h / 400));
+        /* a cell is ~270 km and a shelf averages ~80 km: where the crust meets the ocean floor the
+           cell holds the shelf break and the slope too, so it averages deeper than 200 m; where
+           the noise is high the shelf runs wide (Siberia, Sunda, Patagonia) and stays shallow */
+        const edge = clamp(2 - dCont[i], 0, 1), wide = clamp(0.5 + nf(noise2, i, 0.08, 2, 0.5), 0, 1);
+        h -= edge * (1 - wide) * 1500;
+      }
+      hm[i] = h;
+    }
+
+    /* ----- the world's sea level -----
+       Most worlds keep the sea near Earth's; some have a higher sea that floods the lowlands and
+       shelves into island seas (an archipelago world), a few a lower one that joins the shelves to
+       the land. Its own stream of draws, so the rest of the world stays as it was. */
+    {
+      const sr = AEON.RNG(world.seed + ":sealevel"), r = sr.next();
+      const rise = r < 0.6 ? sr.range(-40, 40) : r < 0.85 ? sr.range(90, 220) : sr.range(-130, -70);
+      for (let i = 0; i < N; i++) hm[i] -= rise;
+      world.seaRise = Math.round(rise);
+    }
+    const srcAmp = new Float32Array(N);
+    for (let i = 0; i < N; i++) srcAmp[i] = srcOf[i] >= 0 ? effAmp[srcOf[i]] : 0;
+    return { plateOf: plateOf, plates: plates, cont: cont, uplift: uplift, upliftM: upliftM, stress: stress, srcAmp: srcAmp,
+      hotspots: hotspots, geoBase: geoBase, suture: suture, plateau: plateau, hm: hm };
   }
 
-  /* ----- the world's sea level -----
-     Most worlds keep the sea near Earth's; some have a higher sea that floods the lowlands and
-     shelves into island seas (an archipelago world), a few a lower one that joins the shelves to
-     the land. Its own stream of draws, so the rest of the world stays as it was. */
-  {
-    const sr = AEON.RNG(world.seed + ":sealevel"), r = sr.next();
-    const rise = r < 0.6 ? sr.range(-40, 40) : r < 0.85 ? sr.range(90, 220) : sr.range(-130, -70);
-    for (let i = 0; i < N; i++) hm[i] -= rise;
-    world.seaRise = Math.round(rise);
+  function plateTerrain() {
+    const HX = AEON.hexsphere, TK = AEON.tectonics, B = TK.B, pin = AEON.planetgen && AEON.planetgen.platesIn;
+    const fr = pin && pin.seed === String(world.seed) ? pin : TK.lastFrame(TK.run(String(world.seed), { f: HX.PREVIEW }));
+    const g = HX.build(fr.f), S = HX.sampler(g, W, H, HX.MAP_LAT), SC = S.cells;
+    /* heights blend the three hex cells round a map cell; plates and crust take the nearest */
+    const hm = HX.toMap(S, fr.elev, "linear"), crust = HX.toMap(S, fr.crust, "linear");
+    const own = HX.toMap(S, fr.own, "nearest"), kind = HX.toMap(S, fr.kind, "nearest"), age = HX.toMap(S, fr.age, "nearest");
+    const unitOf = (i) => HX.unit(HX.mapLat((i / W) | 0, H, HX.MAP_LAT), HX.mapLon(i % W, W));
+
+    /* the plates on the map, numbered from 0; each with its motion at its inmost cell in the
+       older generator's units (east vx, south vy; 1 is about 7 cm a year), how dense its ocean
+       floor is (older floor is heavier) and whether it carries a continent */
+    const slotId = new Map(), plates = [], plateOf = new Int16Array(N), cont = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      const k = own[i];
+      if (!slotId.has(k)) { slotId.set(k, plates.length); plates.push({ id: plates.length, uid: fr.uid[k], slot: k, seed: i, vx: 0, vy: 0, density: 0.5, area: 0, continental: false, s: [0, 0, 0], nc: 0, ageSum: 0, no: 0 }); }
+      const p = plates[slotId.get(k)], u = unitOf(i);
+      plateOf[i] = p.id; cont[i] = kind[i]; p.area++;
+      p.s[0] += u[0]; p.s[1] += u[1]; p.s[2] += u[2];
+      if (kind[i]) p.nc++; else { p.ageSum += age[i]; p.no++; }
+    }
+    const inmost = new Float32Array(plates.length).fill(-2);
+    for (let i = 0; i < N; i++) {
+      const p = plates[plateOf[i]], u = unitOf(i), d = u[0] * p.s[0] + u[1] * p.s[1] + u[2] * p.s[2];
+      if (d > inmost[p.id]) { inmost[p.id] = d; p.seed = i; }
+    }
+    for (const p of plates) {
+      const x = unitOf(p.seed), w = [fr.w[3 * p.slot], fr.w[3 * p.slot + 1], fr.w[3 * p.slot + 2]];
+      const v = [w[1] * x[2] - w[2] * x[1], w[2] * x[0] - w[0] * x[2], w[0] * x[1] - w[1] * x[0]];
+      const lat = Math.asin(x[2]), lon = Math.atan2(x[1], x[0]);
+      const ve = (-Math.sin(lon) * v[0] + Math.cos(lon) * v[1]) / TK.CM_YR;
+      const vn = (-Math.sin(lat) * Math.cos(lon) * v[0] - Math.sin(lat) * Math.sin(lon) * v[1] + Math.cos(lat) * v[2]) / TK.CM_YR;
+      p.vx = ve / 7; p.vy = -vn / 7;
+      if (p.no) p.density = clamp(p.ageSum / p.no / 150, 0, 1);
+      p.continental = p.nc / p.area > 0.2;
+      delete p.s; delete p.nc; delete p.ageSum; delete p.no;
+    }
+
+    /* the plate boundaries: the strongest among the three hex cells round a map cell */
+    const bk = new Uint8Array(N), stress = new Float32Array(N), trench = new Uint8Array(N);
+    for (let i = 0; i < N; i++) for (let t = 0; t < 3; t++) {
+      const c = SC[3 * i + t];
+      if (fr.trench[c]) trench[i] = 1;
+      if (fr.bnd[c] && fr.bsp[c] / 70 > stress[i]) { stress[i] = fr.bsp[c] / 70; bk[i] = fr.bnd[c]; }
+    }
+    /* map cells from a convergent boundary, up to 4 */
+    const dConv = new Uint8Array(N).fill(9), q = [];
+    for (let i = 0; i < N; i++) if (bk[i] === B.SUBDUCT || bk[i] === B.COLLIDE) { dConv[i] = 0; q.push(i); }
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h];
+      if (dConv[c] >= 4) continue;
+      for (let k = 0; k < 4; k++) { const n = NB4[c * 4 + k]; if (n >= 0 && dConv[n] > dConv[c] + 1) { dConv[n] = dConv[c] + 1; q.push(n); } }
+    }
+
+    /* what the later stages read: uplift on the older generator's scale (about metres / 10,000 of
+       young range; negative at trenches and rifts), upliftM the young ranges' height in metres,
+       srcAmp at the boundaries; and for the map's labels the high plateaus away from the
+       boundaries and the old ranges (thick crust, worn, far from any boundary) */
+    const uplift = new Float32Array(N), upliftM = new Float32Array(N), srcAmp = new Float32Array(N);
+    const plateau = new Float32Array(N), suture = new Float32Array(N), geoBase = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      if (trench[i] && !cont[i]) { uplift[i] = srcAmp[i] = -0.15; upliftM[i] = -2000; }
+      else if ((cont[i] || hm[i] > 0) && dConv[i] <= 3 && hm[i] > 500) {
+        upliftM[i] = hm[i] - 500; uplift[i] = upliftM[i] / 10000;
+        if (dConv[i] === 0) srcAmp[i] = uplift[i];
+      } else if (bk[i] === B.RIFT && cont[i]) { uplift[i] = -0.08; srcAmp[i] = -0.1; }
+      else if (bk[i] === B.RIDGE) uplift[i] = srcAmp[i] = 0.05;
+      if (cont[i] && hm[i] > 2000 && dConv[i] > 1) plateau[i] = hm[i];
+      if (cont[i] && crust[i] > 40 && dConv[i] > 3 && hm[i] > 300) suture[i] = 400;
+    }
+    world.seaRise = 0;
+    world.plates = { f: fr.f, cells: g.N, sea: Math.round(fr.sea) };
+    return { plateOf: plateOf, plates: plates, cont: cont, uplift: uplift, upliftM: upliftM, stress: stress, srcAmp: srcAmp,
+      hotspots: [], geoBase: geoBase, suture: suture, plateau: plateau, hm: hm };
   }
+
+  const useSim = !terrainIn && AEON.tectonics && AEON.hexsphere;
+  const TER = useSim ? plateTerrain() : legacyTerrain();
+  const plateOf = TER.plateOf, plates = TER.plates, cont = TER.cont, uplift = TER.uplift, upliftM = TER.upliftM;
+  const stress = TER.stress, srcAmp = TER.srcAmp, hotspots = TER.hotspots, geoBase = TER.geoBase, suture = TER.suture;
+  const plateau = TER.plateau, hm = TER.hm;
 
   /* ================================================== 4. erosion ======= */
   for (let pass = 0; pass < 3; pass++) {
@@ -548,7 +643,6 @@ function generate(world, pack, rng) {
 
   /* a test can hand in a whole planet's relief in metres (tools/earth-climate.js runs the climate
      on Earth's): it replaces the generated terrain here, and the seam is left where it is */
-  const terrainIn = AEON.planetgen && AEON.planetgen.terrainIn;
   if (terrainIn) { for (let i = 0; i < N; i++) hm[i] = terrainIn[i]; geo.fill(0); }
 
   /* E, the 0..1 scale every later stage reads: the sea at 0.5, 5,000 m at 1 (higher is held at 1),
@@ -578,8 +672,6 @@ function generate(world, pack, rng) {
   /* ----- seam: the map wraps east-west, so turn the planet until the left/right edge runs
      through the widest stretch of open water instead of cutting a continent in two. Every
      per-cell layer that later stages read is rolled by the same number of columns. ----- */
-  const srcAmp = new Float32Array(N);
-  for (let i = 0; i < N; i++) srcAmp[i] = srcOf[i] >= 0 ? effAmp[srcOf[i]] : 0;
   {
     const colLand = new Float32Array(W);
     for (let i = 0; i < N; i++) if (!isOcean(i)) colLand[i % W]++;
@@ -2074,8 +2166,10 @@ AEON.planetgen = { generate: generate, region: region };
    from the heat budget (the rain belt where the air is warmest, the Hadley cell's width, the
    westerlies' strength and seasons from the temperature contrast, docs/WINDS.md). 10: the currents'
    heat as a source in the heat budget, the air carrying the rest (docs/OCEAN_HEAT.md). 11: sea ice in
-   the heat budget; the currents start from its sea and the frozen seas come from its ice. */
-AEON.GEN_VERSION = 11;
+   the heat budget; the currents start from its sea and the frozen seas come from its ice. 12: the
+   terrain from 500 Myr of deep-time plates (js/tectonics.js, 10,242 cells): heights from the
+   crust's thickness, the sea's level from its volume; no hotspots yet. */
+AEON.GEN_VERSION = 12;
 AEON.regiongen = region;
 
 })();

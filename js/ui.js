@@ -140,10 +140,42 @@ function mountSetup() {
 
 /* -------------------------------------------------------- generation --- */
 
+/* The deep-time plates (500 Myr, js/tectonics.js) take some seconds, so they run in a Web Worker
+   while a bar shows how far they are; planetgen then builds the map from their last frame. Where
+   a worker cannot start (a page opened from a file), planetgen runs them itself and the page
+   waits. */
+let platesWorker = null;
+function makePlates(seed, done) {
+  if (platesWorker) { platesWorker.terminate(); platesWorker = null; }
+  if (!AEON.tectonics || !AEON.hexsphere || typeof Worker === "undefined" || location.protocol === "file:") return done();
+  const bar = el("i"), label = el("div", { class: "ae-progress-label", text: "Moving the plates through 500 million years…" });
+  const box = el("div", { class: "ae-progress", style: "position:fixed;z-index:50" }, label, el("div", { class: "ae-progress-track" }, bar));
+  document.body.appendChild(box);
+  /* the climate then runs on the page's thread for a moment: say so before it starts */
+  const end = function (frame) {
+    if (platesWorker) { platesWorker.terminate(); platesWorker = null; }
+    AEON.planetgen.platesIn = frame || null;
+    bar.style.width = "100%";
+    label.textContent = "Building the map and its climate…";
+    setTimeout(function () { done(); box.remove(); }, 40);
+  };
+  try { platesWorker = new Worker("js/plates-worker.js"); } catch (e) { box.remove(); return done(); }
+  platesWorker.onmessage = function (e) {
+    if (e.data.progress != null) bar.style.width = Math.round(100 * e.data.progress) + "%";
+    else if (e.data.frame) end(e.data.frame);
+  };
+  platesWorker.onerror = function (e) { console.error(e); end(null); };
+  platesWorker.postMessage({ seed: String(seed), f: AEON.hexsphere.PREVIEW });
+}
+
 function start(packId, seed) {
-  const n = Number(seed);
+  const n = Number(seed), sd = isNaN(n) ? seed : n;
+  makePlates(sd, function () { startWith(packId, sd); });
+}
+
+function startWith(packId, seed) {
   try {
-    planet = AEON.createWorld({ packId: packId, seed: isNaN(n) ? seed : n, planetOnly: true });
+    planet = AEON.createWorld({ packId: packId, seed: seed, planetOnly: true });
   } catch (e) {
     console.error(e);
     alert("World generation failed: " + e.message);

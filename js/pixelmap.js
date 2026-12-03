@@ -883,7 +883,7 @@ AEON.plateColors = { edge: PLATE_EDGE, mark: PLATE_MARK };
    4 ridge, 5 transform; over: the plate that rides over at a subduction. Always on the planet's
    grid (pw: the planet; i its cell), so a region's boundaries are the world map's; kept on its _gen. */
 function plateKind(pw, i, a, b) {
-  const g = pw._gen || {}, memo = g.plateKinds || (g.plateKinds = new Map()), key = (i * 16 + a) * 16 + b;
+  const g = pw._gen || {}, memo = g.plateKinds || (g.plateKinds = new Map()), key = (i * 64 + a) * 64 + b;
   if (memo.has(key)) return memo.get(key);
   const R = pw.regions, W = pw.width, H = pw.height, wrap = true;
   const P = g.plates;

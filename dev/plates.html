@@ -27,7 +27,7 @@
 </head>
 <body>
 <h1>Deep-time plates</h1>
-<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, pieces 2 and 3). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Continents that collide join; plates split along rifts; old ocean floor breaks away and starts to sink. Not yet: mountains (continents are flat). The game does not use this yet.</p>
+<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, pieces 2 to 4). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Continents that collide join; plates split along rifts; old ocean floor breaks away and starts to sink. Heights come from the crust's thickness: it thickens where plates close, thins at rifts, wears down above the sea and spreads where it stands too high; the sea fills the hollows to Earth's volume. The game does not use this yet.</p>
 
 <div class="bar">
   <label>Seed <input id="seed" value="42"></label>
@@ -39,7 +39,7 @@
   <button id="play" disabled>▶</button>
   <input id="time" type="range" min="0" max="0" value="0" disabled>
   <span id="tlabel">—</span>
-  <label>Map <select id="mode"><option value="plates">plates</option><option value="age">ocean floor age</option><option value="elevation">depth</option></select></label>
+  <label>Map <select id="mode"><option value="plates">plates</option><option value="age">ocean floor age</option><option value="elevation">height</option><option value="crust">crust thickness</option></select></label>
 </div>
 <canvas id="map" width="1440" height="720"></canvas>
 <div class="legend" id="legend"></div>
@@ -59,7 +59,8 @@ let sim = null, sampler = null, playing = false, timer = 0;
 const LEGENDS = {
   plates: [["ridge", "rgb(250,220,60)"], ["subduction", "rgb(230,40,40)"], ["collision", "rgb(200,60,220)"], ["rift", "rgb(250,140,30)"], ["transform", "rgb(150,150,150)"], ["continent: darker shade of its plate", "#555"]],
   age: [["0 Myr", "rgb(220,50,40)"], ["20", "rgb(245,160,50)"], ["50", "rgb(240,230,110)"], ["90", "rgb(110,200,140)"], ["140", "rgb(60,130,200)"], ["200+", "rgb(40,50,140)"], ["continent", "rgb(175,165,150)"]],
-  elevation: [["-6,500 m", "rgb(20,40,100)"], ["-5,000", "rgb(35,75,150)"], ["-4,000", "rgb(60,120,190)"], ["-3,000", "rgb(100,165,220)"], ["-2,500", "rgb(150,200,235)"], ["continent (flat for now)", "rgb(190,170,120)"]],
+  elevation: [["-6,500 m", "rgb(20,40,100)"], ["-4,000", "rgb(60,120,190)"], ["-1,000", "rgb(140,195,235)"], ["-200", "rgb(175,220,240)"], ["0", "rgb(95,150,85)"], ["700", "rgb(195,185,120)"], ["1,500", "rgb(175,135,90)"], ["2,500", "rgb(140,100,80)"], ["4,500+", "rgb(245,245,245)"]],
+  crust: [["5 km", "rgb(25,45,110)"], ["15", "rgb(60,140,170)"], ["25", "rgb(130,190,160)"], ["33", "rgb(200,200,140)"], ["40", "rgb(220,160,90)"], ["50", "rgb(200,80,60)"], ["60", "rgb(130,30,60)"], ["70+", "rgb(255,255,255)"]],
 };
 
 function draw() {
@@ -78,6 +79,10 @@ function draw() {
     ["plate speed", r1(s.speed) + " cm a year", "4 to 5"],
     ["new ocean floor", r1(s.madeKm2yr) + " km² a year", "about 3"],
     ["events so far", evText(k), "rifts, splits, old floor that starts to sink, continents joining"],
+    ["land", r1(100 * s.land) + "% of the surface; mean height " + Math.round(s.landMean) + " m, highest " + Math.round(s.top) + " m", "29%; 840 m; about 5,000 m for a 120 km cell"],
+    ["sea", "level " + Math.round(s.seaLevel) + " m from the datum; " + r1(100 * s.shelf) + "% of it under 200 m deep", "about 7.5% shelf"],
+    ["surface above 0 / 1,000 / 2,000 / 4,000 m", [0, 1000, 2000, 4000].map((h) => r1(s.hyps.find((x) => x[0] === h)[1]) + "%").join(" / "), "29 / 8.5 / 3.2 / 0.6%"],
+    ["crust thickness", "continents mean " + r1(s.contCrust) + " km; " + Math.round(100 * s.active) + "% of its coast is an active margin", "35 to 40 km; about a third"],
   ];
   $("stats").innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="color:var(--dim)">${r[2]}</td></tr>`).join("");
 }

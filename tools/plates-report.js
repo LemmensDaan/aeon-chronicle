@@ -6,8 +6,10 @@
      node tools/plates-report.js --no-png           numbers only
 
    Prints the numbers every 50 Myr and Earth's for comparison, and writes
-   tools/out/plates-<seed>.png: the planet every 100 Myr (rows) as plates, ocean floor age and
-   depth (columns). Boundary colours on the plates map: yellow ridge, red subduction, magenta
+   tools/out/plates-<seed>.png: the planet every 100 Myr (rows) as plates, ocean floor age,
+   height and crust thickness (columns). A second table gives the heights (piece 4): the sea's
+   level against the datum, land, shelf, mean land height, the highest cell and the hypsographic
+   curve (% of the surface above each height), with Earth's below it. Boundary colours on the plates map: yellow ridge, red subduction, magenta
    collision, orange rift, grey transform. The event columns count rifts through continents, splits
    of very large plates, old margins that start to sink, old floor that breaks in mid-ocean, continents that join (weld: one continent
    moves plate; merge: a whole plate joins) in the 50 Myr up to each row. */
@@ -22,6 +24,7 @@ const ROOT = path.join(__dirname, "..");
 const args = process.argv.slice(2);
 const opt = (name) => { const k = args.indexOf(name); return k >= 0 ? args[k + 1] : null; };
 const SEEDS = opt("--seeds") ? opt("--seeds").split(",") : ["42"];
+const SET = opt("--set") ? JSON.parse(opt("--set")) : {};   /* e.g. --set '{"erode":0.15}' */
 const F = opt("--f") ? Number(opt("--f")) : 64;
 const PNG = !args.includes("--no-png");
 const OUT = path.join(__dirname, "out");
@@ -41,6 +44,10 @@ const EARTH = {
   oceanAge: "about 60 Myr mean, oldest about 180 Myr (280 in the Mediterranean)",
   speed: "4 to 5 cm a year on average (Pacific 7 to 10, Eurasia 1 to 2)",
   made: "about 3 km^2 a year of new ocean floor",
+  /* heights: land, shelf (% of the sea under 200 m), mean land height (m), and the % of the
+     surface above 5000, 4000, 3000, 2000, 1000, 500, 200 and 0 m (worldgen-report's curve) */
+  land: 29, shelf: 7.5, landMean: 840, top: "about 5,000 m for a 120 km cell (Tibet); peaks 8,849",
+  hyps: [0.1, 0.6, 1.3, 3.2, 8.5, 15, 21, 29],
 };
 
 const pad = (s, n) => String(s).padStart(n);
@@ -49,7 +56,7 @@ const r1 = (v) => (Math.round(v * 10) / 10).toFixed(1), r2 = (v) => (Math.round(
 for (const seed of SEEDS) {
   console.log("\nseed " + seed + ", " + HX.cellsFor(F) + " cells");
   const t0 = performance.now();
-  const sim = TK.run(seed, { f: F });
+  const sim = TK.run(seed, Object.assign({ f: F }, SET));
   const secs = (performance.now() - t0) / 1000;
   console.log("  ran " + sim.steps + " steps in " + secs.toFixed(1) + " s (" + Math.round(1000 * secs / sim.steps) + " ms a step)");
   console.log("     Myr  plates  cont%  largest%  pieces  oceanAge  oldest  speed  made km2/yr  sunk km2/yr  hidden%   rift split margin old weld merge (in the 50 Myr before)");
@@ -65,11 +72,21 @@ for (const seed of SEEDS) {
   }
   console.log("  Earth: plates " + EARTH.plates + "; continental crust " + EARTH.cont + "; largest " + EARTH.largest);
   console.log("         ocean floor " + EARTH.oceanAge + "; speed " + EARTH.speed + "; " + EARTH.made);
+  console.log("\n  heights: % of the surface above 5000 4000 3000 2000 1000 500 200 0 m");
+  console.log("     Myr  sea m  land%  shelf%  mean m  top m  crust km   >5000  >4000  >3000  >2000  >1000   >500   >200     >0");
+  const row = (lab, sea, land, shelf, mean, top, crust, hy) => console.log("  " + pad(lab, 6) + pad(sea, 7) + pad(land, 7) + pad(shelf, 8) + pad(mean, 8) + pad(top, 7) + pad(crust, 10) + "  " + hy.map((v) => pad(r1(v), 6)).join(" "));
+  for (const sn of sim.snaps) {
+    const st = sn.stats;
+    if (Math.round(st.t) % 50 !== 0) continue;
+    row(Math.round(st.t), Math.round(st.seaLevel), r1(100 * st.land), r1(100 * st.shelf), Math.round(st.landMean), Math.round(st.top), r1(st.contCrust), st.hyps.map((h) => h[1]));
+  }
+  row("Earth", "", EARTH.land, EARTH.shelf, EARTH.landMean, "", "35-40", EARTH.hyps);
+  console.log("         highest: " + EARTH.top);
 
   if (PNG) {
     const W = 480, H = 240, s = HX.sampler(sim.g, W, H, 90);
     const frames = sim.snaps.filter((sn) => Math.round(sn.t) % 100 === 0);
-    const modes = ["plates", "age", "elevation"], GAP = 4;
+    const modes = ["plates", "age", "elevation", "crust"], GAP = 4;
     const SW = modes.length * W + (modes.length - 1) * GAP, SH = frames.length * H + (frames.length - 1) * GAP;
     const img = Buffer.alloc(SW * SH * 3, 255), rgba = new Uint8ClampedArray(W * H * 4);
     frames.forEach((sn, row) => modes.forEach((m, col) => {

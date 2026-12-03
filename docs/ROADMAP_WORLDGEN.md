@@ -8,10 +8,10 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
 
 **Where we are** (updated at the end of every piece, so a new session can start from here):
 - Done: step 1 (Earth climate test); step 3 piece 1 (hex sphere grid); step 3 piece 2 (plates
-  that move); step 3 piece 3 (collisions and rifts, 2026-11-30).
-- Next: step 3 piece 4 (heights from physics). The crust that stacks up where continents join
-  is already kept (`thick` on each plate) for it. Known faults are listed under piece 3.
-- Later: step 3 pieces 4 and 5, then steps 2 and 5 (small add-ons), then 4, 6 and 7.
+  that move); step 3 piece 3 (collisions and rifts, 2026-11-30); step 3 piece 4 (heights from
+  physics, 2026-12-02).
+- Next: step 3 piece 5 (switch the game over). Known faults are listed under pieces 3 and 4.
+- Later: steps 2 and 5 (small add-ons), then 4, 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
 
@@ -100,7 +100,7 @@ Order of the pieces, each measured before the next:
    a step, each with a chance per Myr (settings in `DEFAULTS`):
    - continents that overlap on more than 0.03% of the surface join: the smaller continent
      moves to the other plate, or the whole plate if the continent is most of it. The doubled
-     crust is kept as `thick` for piece 4;
+     crust adds up and becomes mountains in piece 4;
    - a rift through a plate's continent, likelier the more continent it carries (above 8% of
      the surface); a split of plates larger than 20% of the surface. The halves are pushed apart
      at 2 cm a year;
@@ -125,8 +125,46 @@ Order of the pieces, each measured before the next:
    - at 40,962 cells, made exceeds sunk by about 1 km^2 a year (grids that do not line up);
    - plate boundaries are jagged in places, and the map's polar rows streak (the flat map's
      projection, not the model).
-4. **Heights from physics:** the crust's thickness, isostasy, the gravity limit and erosion
-   (below), replacing the fitted ranges in `planetgen.js`.
+4. **Heights from physics** (done 2026-12-02, `heights` in `js/tectonics.js`). Each cell's
+   crust has a thickness in km, carried by its plate; the height follows from it, and the
+   heights do not change how the plates move (the plate numbers of piece 3 are unchanged):
+   - isostasy: each km of crust above 35 km lifts the ground 0.18 km in air (crust 2.7, mantle
+     3.3), and 1.45 times that under water. Ocean floor keeps its depth from age (GDH1), raised
+     by any crust thicker than 7 km (arcs);
+   - the sea: it fills the lowest ground until it holds Earth's 1.335 billion km^3 (a setting,
+     `sea`), so young, high ocean floor floods the continents' edges. Its level moves between
+     -850 m (old ocean floor at the start) and -50 m;
+   - thickening: where ocean floor sinks under a continent, by 0.1 km a Myr per cm a year of
+     closing at the edge, less each cell inland for 4 cells; 4 times that where two continents
+     meet, and along a suture for about 40 Myr after they join (India still pushes into Asia);
+     joined continents stack their crusts. Island arcs grow where ocean floor sinks under ocean
+     floor;
+   - thinning: continent next to ocean floor younger than 15 Myr is stretched (a rifted margin);
+   - erosion: about 0.08 km of rock a Myr per km of height, much slower on low plains (by
+     (height / 1500 m)^2); the worn rock is laid down off the same plate's coasts up to 200 m
+     below the sea, which builds the shelves;
+   - the gravity limit: ground over 5,000 m / gravity spreads its crust to its neighbours
+     (plateaus) and the rest falls away; thick crust (over 40 km) flows slowly sideways. At 3x
+     Earth's gravity the highest ground is 1,700 m.
+   The starting continents are 28 to 35 km thick (thinner at their edges) with some noise; they
+   have no mountains yet, so the first 100 Myr are not like Earth. Seeds 42, 7 and 99 at 40,962
+   cells, over the last 200 Myr (Earth in brackets): land 27 to 36% (29), shelf 3 to 15% of the
+   sea (7.5), mean land height 610 to 950 m (840), continental crust 37 to 39 km (35 to 40), an
+   active margin on 30 to 40% of the continents' coasts in seed 42 (about a third); % of the surface above
+   1,000 m 5 to 11 (8.5), above 2,000 m 2.4 to 4.8 (3.2), above 4,000 m 0.2 to 1.7 (0.6). The
+   tuned values (`tSea`, `oroRate`, `collide`, `erode`, `plain`) were fitted to Earth's curve;
+   the rest are textbook values. `node tools/plates-report.js` prints the heights table; the dev
+   page has height and crust maps. 500 Myr now takes about 44 s on this machine (30 s before).
+   Known faults, for later:
+   - too much ground between 200 and 1,000 m and land is sensitive to the sea's level (lowlands
+     sit just above it): the land share can swing by 9% of the surface within 50 Myr;
+   - the highest ground is a flat 5,000 m wherever the limit is reached; no single peaks (at
+     120 km a cell that is expected) and no plateau higher than the limit;
+   - erosion does not know the rain yet (wet ranges should wear faster), sediment is not carried
+     down rivers (it is spread along the coast of the same plate), and hotspots and the mantle's
+     swells (Africa's high plateaus) wait for step 2;
+   - where piece 3 leaves jagged plate boundaries, a collision zone can show a checkerboard of
+     ocean and continent cells.
 5. **Switch the game over:** today's map becomes the last frame (a GEN_VERSION change). The
    realism suite and the Earth test must not get worse.
 

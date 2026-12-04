@@ -343,6 +343,33 @@ Still outside:
   (8.1), land rain 15-30 deg 575 -> 654 mm (646), Koppen B 31.8 -> 30.0% (30.3). Tilt sweep
   (seed 42, 0 to 60 degrees): still smooth. What is left of this miss is East Asia's winter
   monsoon (the Siberian high's dry northerlies) and China's summer rain.
+  Diagnosed (2026-12-04, nothing kept): China gets 0.53 of its rain because the July rain belt
+  over it sits at 10 N (Earth's summer rain reaches 30-40 N). The belt goes to the warmest land
+  within 30 degrees, and the coarse heat budget's July land is flat within about 1 C from 8 to
+  27 N, so it stops at 13-19 N; Wuhan and Shanghai then lie under the sinking air, with moist
+  air that hardly rains out. Tried, on Earth and 20 worlds:
+  - rain scaled by the pressure wind's direction (poleward flow rising, equatorward sinking, the
+    Sverdrup balance): all year it wet Madrid's winter and dried Sydney and Buenos Aires; in
+    summer only, China 0.70 but India far too wet;
+  - the belt pulled to the row of the strongest land-sea contrast instead of the warmest land
+    (land minus the row's sea, weight 1 or 2): China 0.91, Cw + Dw on Earth 2.4 -> 5.1% and in
+    the worlds 3.6 -> 5.4% (inside Earth's range), but on Earth the equator dries (Borneo,
+    Sumatra 1,950 -> 700 mm) and inland Australia gets 2.5 times its rain; in the worlds land
+    rain at 15-30 deg rises to 830-900 mm (Earth 646), their deserts shrink and their 15-30
+    deg land gets too cool;
+  - a second rain belt that stays at the zonal latitude over the sea: fixes the dried equator
+    and on its own improves Earth a little (within a factor 2 62.4 -> 63.2%), but does not
+    help China.
+  The root cause: each longitude has one rain belt, a single latitude, with the rain table
+  laid out the same distance on both sides of it. Earth has separate rain areas on one
+  longitude: at 115 E in July the sea's belt near the equator, the monsoon over South China
+  and the Meiyu front at 30 N; at 130 E in January the monsoon reaches north Australia while
+  the interior stays desert. One belt cannot do both: pulled north it dries the equator,
+  pulled south it carries its rain deep inland. To do in this step, then weigh the options
+  again: replace the single belt with rain areas that can lie apart (a sea belt near the
+  warmest water; a monsoon over land that reaches inland only as far as the moist sea air
+  travels; perhaps a summer front on the monsoon's poleward edge). The experiment code is not
+  kept; the numbers above are its results.
 
 The map has a pressure tab (2026-12-04), with a choice in its legend of January, July or the
 year (the mean of the two): the sea-level pressure in hPa, with an

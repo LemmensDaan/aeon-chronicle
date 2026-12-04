@@ -21,7 +21,10 @@ layer. It is run for 4 years of 36 steps, and the last year is kept as 12 monthl
   insulates the water, and its surface can grow very cold ([OCEAN_HEAT.md](OCEAN_HEAT.md)).
 - **The air:** one layer per latitude row. It carries heat towards the poles as diffusion in
   sin(latitude), with D = 1.8 W/m²/K. Rows of polar sea are added beyond 75°, where the map
-  stops.
+  stops. Since GEN_VERSION 14 each of these rows is nine columns of sea. The columns get from
+  −40 to +40 W/m² of heat from the currents (cold shelves, leads, warm inflows such as the
+  Barents Sea's), 0 on average. So the polar ice thins and opens column by column, as real sea
+  ice does across its range of thickness, instead of a whole row at once.
 - **Ground and air:** each cell trades heat with the air over it. Where the ground is warmer
   than the air, the air churns and mixes, and the exchange is 15 W/m²/K (convection). Where the
   ground is colder, a stable inversion forms and the exchange is 3 W/m²/K (the Siberian
@@ -78,6 +81,24 @@ The 100-world suite: Earth is inside the range on 32 of 35 variables (34 before)
 - **West-coast rain:** a difference in geography, as before.
 
 A world takes about 0.2–0.35 s longer to generate.
+
+**Tilts other than Earth's** (step 5 lets the player set 0° to 60°). Until GEN_VERSION 13 each
+polar row was a single column, so its ice was all or nothing: on seed 42 the polar air jumped
+from −18 °C at 27° to −7 °C at 28°, when the perennial ice of every row turned seasonal
+together. With the nine columns (GEN_VERSION 14), seed 42's polar rows (mean of the nine
+rows beyond 75°N, annual mean surface):
+
+| Tilt | 0° | 10° | 20° | 23.4° | 25° | 27° | 28° | 30° | 35° | 40° | 50° | 60° |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| polar sea, °C | −28.1 | −25.6 | −19.3 | −16.7 | −15.9 | −12.2 | −9.5 | −5.9 | 0.3 | 3.3 | 7.9 | 11.2 |
+| map's sea under winter ice | 21% | 20% | 17% | 11% | 8% | 7% | 7% | 5% | 1% | 0 | 0 | 0 |
+
+The polar sea warms fastest, at about 2.5 °C a degree, from 25° to 30°, where the perennial
+ice gives way to seasonal ice. Nowhere does it jump. Seed 7 gives the same picture (at most 3 °C
+a degree, at 28°). This agrees with obliquity studies in climate models (for example Ferreira et
+al. 2014; Linsenmeier et al. 2015): the poles warm steadily with tilt as their yearly sunlight
+grows (by sin(tilt) at the pole), their ice turns seasonal and then goes, and from about 54°
+the poles get more sunlight over the year than the equator.
 
 ## Known limits
 

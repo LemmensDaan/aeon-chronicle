@@ -1135,6 +1135,9 @@ function generate(world, pack, rng) {
       if (sgn * DEGL[i] < 0) {
         const dg = Math.abs(DEGL[i]), wb = clamp((dg - 28) / 10, 0, 1) * clamp((70 - dg) / 10, 0, 1);
         stab = lerp(stab, Math.max(1, stab), 0.5 * wb);
+        /* air off warm water that reaches a winter continent colder than itself is cooled from
+           below and grows stable: the warm water's boost fades from 25 to 40 degrees */
+        if (stab > 1) stab = 1 + (stab - 1) * (1 - clamp((dg - 25) / 15, 0, 1));
       }
       FRAC[i] = clamp((0.045 * rFs[i] + rise * 2) * stab, 0, 0.8);
     }
@@ -1857,7 +1860,8 @@ function region(world, si) {
    towards the poles, where the sun is low and clouds thick; much more off snow and sea ice), loses
    heat to space as A + B T, and stores it in the sea's mixed layer (slow) or the land (fast). The
    air over each latitude row carries heat towards the poles (diffusion in sin(latitude), with
-   rows of polar sea added beyond 75 degrees, where the map stops) and trades it with the ground
+   rows of polar sea added beyond 75 degrees, where the map stops, each as nine columns with more
+   or less of the currents' heat, so their ice opens gradually) and trades it with the ground
    under it: readily where the ground is warmer (convection), little where it is colder (a stable
    inversion, the Siberian winter). Land near the sea also takes the sea air upwind of it (marine),
    and the sea takes the heat its currents bring (qOcean, W/m2; docs/OCEAN_HEAT.md).
@@ -1883,6 +1887,9 @@ const EBM = {
   KSTABLE: 3,        /* the same where the ground is colder than the air (a stable inversion) */
   MIXSEA: 10,        /* W/m2/K: a land cell tied to the sea air upwind of it, at marine = 1 */
   STEPS: 36, YEARS: 4,
+  POLK: 9, POLQ: 40, /* the polar rows beyond the map as POLK columns whose sea gets from -POLQ to
+                        +POLQ W/m2 of the currents' heat (warm inflows, leads, cold shelves), so
+                        their ice thins and opens column by column, not a whole row at once */
 };
 /* the wind belts on Earth, for scaling another planet's (docs/WINDS.md): the Hadley cell's reach
    from the tropical rain belt (degrees); the heat budget's equator-to-pole contrast of the air and
@@ -1952,11 +1959,13 @@ function energyBalance(o) {
     return ts;
   };
   /* start each row near its annual balance */
-  const T = new Float64Array(N), Tp = new Float64Array(2 * EXT), TS = new Float64Array(N), Ts = new Float64Array(2 * EXT);
-  const hI = new Float64Array(N), hP = new Float64Array(2 * EXT), iceM = new Float64Array(N), wat = new Float64Array(N);
+  const K = P.POLK, PE = 2 * EXT * K, qP = new Float64Array(K);
+  for (let c = 0; c < K; c++) qP[c] = K > 1 ? P.POLQ * (2 * c / (K - 1) - 1) : 0;
+  const T = new Float64Array(N), Tp = new Float64Array(PE), TS = new Float64Array(N), Ts = new Float64Array(PE);
+  const hI = new Float64Array(N), hP = new Float64Array(PE), iceM = new Float64Array(N), wat = new Float64Array(N);
   const startT = (r) => { let q = 0; for (let k = 0; k < P.STEPS; k++) q += Q[r * P.STEPS + k]; q /= P.STEPS; return (q * (1 - base[r]) - P.A) / P.B * 0.6 + 6; };
   for (let i = 0; i < N; i++) TS[i] = T[i] = Math.max(sea[i] ? P.TF : -99, startT(((i / W) | 0) + EXT));
-  for (let e = 0; e < 2 * EXT; e++) Ts[e] = Tp[e] = Math.max(P.TF, startT(e < EXT ? e : H + e));
+  for (let e = 0; e < PE; e++) { const ee = (e / K) | 0; Ts[e] = Tp[e] = Math.max(P.TF, startT(ee < EXT ? ee : H + ee)); }
   /* the air over each row: the transport moves heat between the rows' air, and each cell trades
      heat with the air over it (warm air over cold ground gives most) */
   const Ta = new Float64Array(R), rowSea = new Float64Array(R), rowSum = new Float64Array(R), rowG = new Float64Array(R);
@@ -1983,10 +1992,15 @@ function energyBalance(o) {
     for (let r = 0; r < R; r++) {
       const q = Q[r * P.STEPS + k], ta = Ta[r];
       if (r < EXT || r >= EXT + H) {
-        const e = r < EXT ? r : r - H;
-        Ts[e] = seaStep(Tp[e], hP[e], q, base[r], ta, 0);
-        Tp[e] = wOut; hP[e] = hOut;
-        rowSum[r] = (Ts[e] - ta) * kOut;
+        const e0 = (r < EXT ? r : r - H) * K;
+        let sum = 0, sg = 0;
+        for (let c = 0; c < K; c++) {
+          const e = e0 + c;
+          Ts[e] = seaStep(Tp[e], hP[e], q, base[r], ta, qP[c]);
+          Tp[e] = wOut; hP[e] = hOut;
+          sum += (Ts[e] - ta) * kOut; sg += Ts[e];
+        }
+        rowSum[r] = sum / K; rowG[r] = sg / K;
         continue;
       }
       const y = r - EXT, b = base[r], bs = Math.max(b, P.SNOW), rs = rowSea[r];
@@ -2015,8 +2029,8 @@ function energyBalance(o) {
       const m = Math.min(11, Math.floor(k * 12 / P.STEPS));
       cnt[m]++;
       for (let i = 0; i < N; i++) { mon[m * N + i] += TS[i]; wat[i] += T[i] / P.STEPS; if (hI[i] > 0) iceM[i] += 12 / P.STEPS; }
-      for (let e = 0; e < 2 * EXT; e++) monP[m * 2 * EXT + e] += Ts[e];
-      for (let r = 0; r < R; r++) { monA[m * R + r] += Ta[r]; monG[m * R + r] += r < EXT || r >= EXT + H ? Ts[r < EXT ? r : r - H] : rowG[r]; }
+      for (let e = 0; e < PE; e++) monP[m * 2 * EXT + ((e / K) | 0)] += Ts[e] / K;
+      for (let r = 0; r < R; r++) { monA[m * R + r] += Ta[r]; monG[m * R + r] += rowG[r]; }
     }
   }
   const mean = new Float32Array(N), amp = new Float32Array(N);
@@ -2185,8 +2199,11 @@ AEON.planetgen = { generate: generate, region: region };
    terrain from 500 Myr of deep-time plates (js/tectonics.js, 10,242 cells): heights from the
    crust's thickness, the sea's level from its volume; no hotspots yet. 13: the interior
    (step 2): the heat sets the plates' speed; plumes make hotspot chains, swells and large igneous
-   provinces; the mantle's two upwellings lift the ground over them. */
-AEON.GEN_VERSION = 13;
+   provinces; the mantle's two upwellings lift the ground over them. 14: the polar sea beyond the map as nine columns with
+   more or less of the currents' heat, so its ice opens column by column as the tilt grows (no jump
+   in the polar climate at 28 degrees); warm sea air over a winter continent no longer rains out
+   faster. */
+AEON.GEN_VERSION = 14;
 AEON.regiongen = region;
 
 })();

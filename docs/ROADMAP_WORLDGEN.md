@@ -11,9 +11,10 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   that move); step 3 piece 3 (collisions and rifts, 2026-11-30); step 3 piece 4 (heights from
   physics, 2026-12-02); step 3 piece 5 (the game uses the plates, GEN_VERSION 12, 2026-12-03);
   step 2 (the interior: heat, plumes, provinces, GEN_VERSION 13, 2026-12-03); step 5 (planet
-  settings and moons, 2026-12-04; Earth's settings give the same worlds as before).
-- Next: step 4 (climate for any era), in a climate session; it can also take the climate faults
-  listed under step 2 and step 5. Known faults are listed under steps 2 and 5 and pieces 3 to 5.
+  settings and moons, 2026-12-04; Earth's settings give the same worlds as before); the tilt's
+  polar tipping point (climate session, GEN_VERSION 14, 2026-12-04, under step 5).
+- Next: step 4 (climate for any era), in a climate session; it can also take the three climate
+  misses of the realism suite, diagnosed under step 4. Known faults are listed under steps 2 and 5 and pieces 3 to 5.
 - Later: steps 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
@@ -264,6 +265,26 @@ The climate model only needs the terrain, so it runs on any snapshot. Every map 
 the timeline. A place can be rainforest at -20 Myr and desert at -10 Myr because its plate
 moved. Later: ice ages from the era's continents and orbit.
 
+The realism suite's three climate misses (100 worlds, GEN_VERSION 14; Earth inside the range on
+32 of 35 variables), with what a climate session found on 2026-12-04:
+- west coasts at 35-60 degrees too wet: worlds 1834 mm (1912 at GEN_VERSION 13), Earth 895.
+  The model is too wet there on Earth's own relief too (1230 mm). On Earth's west coasts it is
+  far too wet at 35-50 degrees (California 672 mm observed, 1560 in the model; Oregon 984 /
+  1950) and too dry at 55-60 (Norway, Alaska): the winter storms' rain sits too far towards
+  the equator, and the summer-dry belt of the subtropical highs is too narrow. The generated
+  worlds are wetter still, because their west coasts lack Earth's cold currents (the rain-out's
+  stability factor there averages 1.0 in winter, Earth's 0.85). Fixed in part: warm sea air over
+  a winter continent no longer rains out faster (London 1573 -> 1246 mm, observed 662). Needs:
+  the rain table (RAIN_TAB) and the storm track's season moved poleward, refitted on Earth;
+- land rain at 45-60 degrees too high: worlds 893 mm (930 before), Earth 599, the model on
+  Earth 542. Mostly geography: the worlds' land at 45-60 degrees is more maritime than Earth's
+  (Siberia, Canada); the same storm-track fix should help;
+- too little dry-winter climate (Koppen Cw + Dw): worlds 3.4%, Earth 8.1%, the model on Earth
+  2.9%. The East Asian and Indian monsoons are too weak (Beijing BSk instead of Dwa, Mumbai
+  615 mm against 2137). Counting the winter continent's cold high in full for rain (it counts a
+  quarter) brought Cw + Dw inside the range on 20 worlds but dried Chicago and Winnipeg into
+  steppe, so it was left out. Needs: a stronger summer monsoon.
+
 ## 5. Planet settings and moons (M-L)
 
 - Tilt: seasons and the width of the climate belts.
@@ -304,9 +325,14 @@ moved. Later: ice ages from the era's continents and orbit.
   plus the sun's, 0.46 of it; `world.plates.tide`).
 Known faults, for later:
 - the tides do not shape the coasts yet (tidal flats, estuaries): the range is only computed;
-- the climate has a tipping point in the tilt: on seed 42 the polar air goes from -18 C at 27
-  degrees to -7 C at 28 (the sea ice goes all at once). A climate session should check the
-  energy balance's sea ice against obliquity studies;
+- (fixed 2026-12-04, GEN_VERSION 14) the climate had a tipping point in the tilt: on seed 42
+  the polar air went from -18 C at 27 degrees to -7 C at 28, because each polar row beyond the
+  map was one column and its ice went all at once. Each polar row is now nine columns of sea
+  with -40 to +40 W/m2 of the currents' heat (0 on average), so the ice opens column by column.
+  Seed 42's polar sea: -28 C at 0 degrees, -17 at 23.4, -12 at 27, -9.5 at 28, -6 at 30, 0 at 35
+  and +11 at 60; at most 2.5 to 3 C a degree (seeds 42 and 7, near 28 degrees), as in obliquity
+  studies (Ferreira et al. 2014, Linsenmeier et al. 2015). Table in docs/ENERGY_BALANCE.md.
+  The Earth test is the same or a little better (rain within a factor 2: 58.4 -> 59.0%);
 - only today's tilt and day reach the climate; the past ones wait for step 4.
 
 ## 6. A zoomable world (L-XL)

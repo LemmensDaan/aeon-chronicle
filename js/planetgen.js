@@ -1102,7 +1102,11 @@ function generate(world, pack, rng) {
   /* the upwind point of every cell is fixed for a season, so its four corners and weights, the
      share that rains out and the cap are worked out once, before the 90 steps */
   const UPI = new Int32Array(N * 4), UPW = new Float32Array(N * 4), FRAC = new Float32Array(N), CAP = new Float32Array(N);
-  const Pp = new Float32Array(N), Ta = new Float32Array(N);
+  const Pp = new Float32Array(N), Ta = new Float32Array(N), slpJan = new Float32Array(N), slpJul = new Float32Array(N);
+  /* sea-level pressure (hPa) over the wind table's degrees: the low of the tropical rain belt,
+     the subtropical highs at the Hadley cell's edge, the subpolar lows at the polar front, the
+     polar highs (Earth's zonal means); and hPa for each degree C of the season's heat anomaly */
+  const SLP_TAB = [[0, 1009], [15, 1013], [30, 1020], [45, 1013], [60, 1003], [75, 1008], [90, 1015]], SLP_HEAT = 1.6;
   const season = function (sgn, out) {
     for (let i = 0; i < N; i++) Ts[i] = clamp(T[i] + sgn * Math.sign(DEGL[i]) * Tamp[i], 0, 1);
     /* the season's pressure, from heat: ground warmer than its latitude's mean heats the air
@@ -1120,6 +1124,12 @@ function generate(world, pack, rng) {
       for (let x = 0; x < W; x++) { const k = y * W + x; Ta[k] = m - Ta[k]; if (Ta[k] > 0 && sgn * DEGL[k] < 0) Ta[k] *= 0.25; }
     }
     Pp.set(blurWrap(Ta, W, H, 6, KX));
+    /* the season's sea-level pressure in hPa, for the map (the pressure mode; it changes
+       nothing here): the belts' own (SLP_TAB) plus the heat highs and lows above */
+    {
+      const cz = sgn > 0 ? circ.jul : circ.jan, slp = sgn > 0 ? slpJul : slpJan;
+      for (let i = 0; i < N; i++) slp[i] = tab(SLP_TAB, cz.d[i]) + SLP_HEAT * Pp[i] / CT;
+    }
     winds(sgn, Us, Vs, rFs, Pp);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x;
@@ -1198,7 +1208,7 @@ function generate(world, pack, rng) {
   /* debug layers for the inspector page; not enumerable so nothing copies them */
   Object.defineProperty(world, "_gen", {
     enumerable: false, configurable: true,
-    value: { plateOf, plates, cont, uplift, geo, E, Hm: hm, T, Tamp, SST, ebMean: eb.mean, ebAmp: eb.amp, eb: eb, circ, qOcean, curA, seaIce, marine, pSum, pJul, pJan, P: fin.P, M: fin.M, U, V: Vv, CU, CV, psi: cur.psi, upwell, sstA, acc: fin.acc, lake: fin.lake, basin: fin.basin, terminal: fin.terminal, hotspots,
+    value: { plateOf, plates, cont, uplift, geo, E, Hm: hm, T, Tamp, SST, ebMean: eb.mean, ebAmp: eb.amp, eb: eb, circ, qOcean, curA, seaIce, marine, pSum, pJul, pJan, slpJan, slpJul, P: fin.P, M: fin.M, U, V: Vv, CU, CV, psi: cur.psi, upwell, sstA, acc: fin.acc, lake: fin.lake, basin: fin.basin, terminal: fin.terminal, hotspots,
              riverT: fin.riverT, mtnOffset: fin.mtnOffset, precip, stress, srcAmp, ms: Date.now() - t0 },
   });
 }

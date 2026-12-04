@@ -309,8 +309,12 @@ Still outside:
   (1.9 times Earth's coast rain in July, 1.4 in January): their coasts are weak heat lows where
   Earth's lie under the oceanic highs' eastern flanks, their summer westerlies are stronger and
   their coastal summers cooler. All of this comes from the worlds' smaller, more maritime
-  continents rather than from a rule of the rain; a fix would be in how pressure is worked out
-  (each row against its own mean, so a mostly-ocean row has no oceanic high);
+  continents rather than from a rule of the rain. Tried (2026-12-04, dropped): pressure against
+  a reference halfway between the row's land and sea instead of the row's area mean, so a
+  mostly-ocean row gets an oceanic high. It left the coasts' summer pressure where it was (-0.021
+  against Earth's +0.007): the low comes from the coastal land itself, warmer than the sea next
+  to it, over the pressure's 10-degree smoothing; Earth's coasts read as highs because the cold
+  currents beside them are strong. So the lever is the worlds' cold currents;
 - land rain at 45-60 degrees: worlds 958 mm (893 at 14), Earth 599, the model on Earth 590.
   The worlds' land at these latitudes is far more maritime than Earth's (Siberia, Canada) and
   the westerlies now reach it; a terrain question (continent sizes and positions) more than a
@@ -320,6 +324,12 @@ Still outside:
   Dwa, Mumbai 605 mm against 2137, Kolkata 435 against 1602). Counting the winter continent's
   cold high in full for rain brought Cw + Dw inside the range on 20 worlds but dried Chicago
   and Winnipeg into steppe. Needs: a stronger summer monsoon.
+
+The map has a pressure tab (2026-12-04): the yearly mean sea-level pressure in hPa, with an
+isobar every 4 hPa: the belts' own pressure by the wind table's degrees (`SLP_TAB` in
+js/planetgen.js: the rain belt's low, the subtropical highs, the subpolar lows, the polar highs)
+plus 1.6 hPa for each degree C of the season's heat high or low, the field that steers the
+monsoon winds. Display only: the worlds do not change.
 
 ## 5. Planet settings and moons (M-L)
 

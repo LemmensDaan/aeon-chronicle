@@ -76,10 +76,10 @@ function planetFacts() {
 }
 function lastYear() { return chapter ? chapter.to : world.endYear; }
 function onPlanet() { return !!planet && world === planet; }
-const PLANET_MODES = ["world", "ages", "biome", "elevation", "habitability", "temperature", "rainfall", "climate", "winds", "currents", "plates"];
+const PLANET_MODES = ["world", "ages", "biome", "elevation", "habitability", "temperature", "rainfall", "pressure", "climate", "winds", "currents", "plates"];
 /* the modes drawn from the world sketch */
 function sketchMode() { return mapMode === "world" || mapMode === "ages"; }
-const REGION_MODES = ["political", "diplomacy", "biome", "population", "elevation", "habitability", "temperature", "rainfall", "climate", "winds", "currents", "plates"];
+const REGION_MODES = ["political", "diplomacy", "biome", "population", "elevation", "habitability", "temperature", "rainfall", "pressure", "climate", "winds", "currents", "plates"];
 let view = { zoom: 1, panX: 0, panY: 0 };
 let hoverRegion = null, selectedRegion = null;
 
@@ -843,6 +843,7 @@ const LEGENDS = {
   elevation: ["Elevation", "0 m", "4,500 m +"],
   temperature: ["Yearly mean", "-30 °C", "32 °C +"],
   rainfall: ["Rain a year", "0 mm", "3,200 mm +"],
+  pressure: ["Sea-level pressure, yearly mean (isobars every 4 hPa)", "996 hPa", "1,030 hPa"],
   currents: ["Sea", "colder", "warmer"],
 };
 function realmAt(rid) { const r = rid != null && shown().regions[rid]; return r && r.owner != null ? r.owner : null; }

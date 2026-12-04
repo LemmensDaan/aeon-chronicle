@@ -27,7 +27,7 @@ function tableAt(t, d) {
   for (let k = 1; k < t.length; k++) if (d <= t[k][0]) return t[k - 1][1] + (t[k][1] - t[k - 1][1]) * (d - t[k - 1][0]) / (t[k][0] - t[k - 1][0]);
   return t[t.length - 1][1];
 }
-const MODES = ["political", "diplomacy", "biome", "population", "elevation", "habitability", "temperature", "rainfall", "climate", "winds", "currents", "plates"];
+const MODES = ["political", "diplomacy", "biome", "population", "elevation", "habitability", "temperature", "rainfall", "pressure", "climate", "winds", "currents", "plates"];
 /* the diplomacy mode's colours: how each realm stands with the realm in focus (AEON.stancesAt) */
 /* (Daan, 2026-10-24: truce silver, trade gold; the realm in focus a pale cream wash, so it is never
    mistaken for one of the stances; he tried a thick ink border round it and dropped it) */
@@ -57,6 +57,9 @@ const RAMPS = {
   /* the yearly mean temperature, at TEMP_STOPS deg C: violet cold to dark red hot, as climate atlases */
   temperature:  ["#3b2a6b", "#41509f", "#4f86c6", "#8fc3e0", "#dfe9c6", "#f2d083", "#ec9a52", "#d75e39", "#a8322b"],
   /* the yearly rain, at RAIN_STOPS mm: dry tan through green to deep blue-green */
+  /* the yearly mean sea-level pressure, at PRES_STOPS hPa: lows blue-violet, highs orange, as
+     weather maps draw them */
+  pressure:     ["#4a3f8c", "#4f66b0", "#6c95cc", "#a7c7df", "#e8e6d6", "#f1d39a", "#eaa865", "#d97b45", "#b5512f"],
   rainfall:     ["#c4995e", "#d8bb80", "#e6d8a2", "#c9d991", "#97c477", "#5ea562", "#2f8a63", "#1f6d6e", "#1d507c"],
   habitability: ["#efe6c8", "#dfe0a8", "#bfd38a", "#93be6e", "#64a258", "#3e8044", "#245c32"],
   /* the currents mode's sea: the water against its latitude's level, cold blue to warm red, as the
@@ -67,6 +70,7 @@ const CUR_SPAN = 7;
 const DEPTH_STOPS = [0, -30, -80, -150, -300, -1000, -2500, -4000, -5500];
 const TEMP_STOPS = [-30, -20, -10, 0, 8, 15, 21, 26, 32];
 const RAIN_STOPS = [0, 100, 250, 450, 700, 1000, 1500, 2200, 3200];
+const PRES_STOPS = [996, 1002, 1006, 1010, 1013, 1016, 1019, 1023, 1030];
 /* contour lines in the elevation mode: on land and under the sea, in metres */
 const CONTOURS_LAND = [200, 500, 1000, 1500, 2000, 3000, 4000], CONTOURS_SEA = [-50, -100, -200, -1000, -2000, -3000, -4000, -5000];
 /* the Koppen climates in the usual atlas colours (Peel, Finlayson and McMahon 2007), and their names */
@@ -1450,6 +1454,30 @@ function compose(c, w, mode, roads, contest, focus, provOf, sea) {
     inkCoast();
   }
 
+  /* pressure: the yearly mean sea-level pressure (planetgen.js, the mean of January's and July's),
+     the land a little lighter, with an isobar every 4 hPa */
+  if (mode === "pressure") {
+    const pl = w.square ? w.planet : null, g = (pl || w)._gen, ramp = RAMPS.pressure.map(rgb);
+    if (g && g.slpJan) {
+      if (!c.slp) {
+        const m = new Float32Array(g.slpJan.length);
+        for (let k = 0; k < m.length; k++) m[k] = (g.slpJan[k] + g.slpJul[k]) / 2;
+        c.slp = genSample(w, m);
+      }
+      const PV = new Float32Array(VW * VH);
+      for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) {
+        const i = y * VW + x, h = pixelVal(c.slp, x, y, null); PV[i] = h;
+        const col = rampAt(ramp, PRES_STOPS, h, x, y);
+        setPx(i, land[i] ? col : [col[0] * 0.85, col[1] * 0.85, col[2] * 0.85], land[i] ? 0.9 : 1);
+      }
+      for (let y = 0; y < VH - 1; y++) for (let x = 0; x < VW; x++) {
+        const i = y * VW + x, b = Math.floor(PV[i] / 4), br = Math.floor(PV[y * VW + (x + 1) % VW] / 4), bd = Math.floor(PV[i + VW] / 4);
+        if (br !== b || bd !== b) setPx(i, [40, 34, 52], 0.55);
+      }
+    }
+    inkCoast();
+  }
+
   /* climate zones: each land cell's Koppen climate in its atlas colour, a little toned to the map */
   if (mode === "climate") {
     const cols = {};
@@ -2271,7 +2299,7 @@ function draw(canvas, world, opts) {
   /* the seasons (seasons.js): on the ground in the realm modes, on the sprites and in the weather
      everywhere but the data modes; the season quantised for the caches */
   const dataMode = mode === "population" || mode === "elevation" || mode === "habitability" || mode === "currents" ||
-    mode === "temperature" || mode === "rainfall" || mode === "climate" || mode === "winds" || mode === "plates";
+    mode === "temperature" || mode === "rainfall" || mode === "pressure" || mode === "climate" || mode === "winds" || mode === "plates";
   const SE = AEON.seasons && !dataMode && opts.season !== undefined ? AEON.seasons : null;
   const sea = SE ? { season: opts.season, ground: SE.key(opts, 2), key: SE.key(opts, 1) } : null;
   opts = Object.assign({}, opts, { sea: sea });

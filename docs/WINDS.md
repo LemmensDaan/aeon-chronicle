@@ -22,7 +22,11 @@ the coast. It takes 30–130 ms. From its monthly temperatures:
 - **The Hadley cell** reaches about 30° from the rain belt on Earth. Its width grows with the
   equator-to-pole contrast to the 1/4 power and shrinks with (rotation × radius)^1/2 (Held 2000).
   A faster-spinning or larger planet gets narrower belts. The westerlies and the storms lie
-  between the Hadley cell's edge and twice that distance; beyond that are the polar easterlies.
+  between the Hadley cell's edge and the polar front; beyond that are the polar easterlies.
+  Since GEN_VERSION 15 the polar front stays at 2.1 Hadley widths from the equator (63° on Earth)
+  in every season, as the Icelandic and Aleutian lows do. Before, it lay at twice the Hadley
+  width from the rain belt, so it moved with the belt: in January it was at about 55°N, and
+  Norway, British Columbia and Alaska got easterlies and half their winter rain.
 - **The westerlies' strength** (since GEN_VERSION 11 scaled by `WIND.WEST` = 1.43 and measured
   against Earth's contrast `GRAD_E` = 21.1 °C, refitted once the sea could freeze) follows the
   surface temperature contrast between 30° and 60°

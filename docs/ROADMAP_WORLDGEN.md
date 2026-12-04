@@ -13,8 +13,10 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   step 2 (the interior: heat, plumes, provinces, GEN_VERSION 13, 2026-12-03); step 5 (planet
   settings and moons, 2026-12-04; Earth's settings give the same worlds as before); the tilt's
   polar tipping point (climate session, GEN_VERSION 14, 2026-12-04, under step 5).
-- Next: step 4 (climate for any era), in a climate session; it can also take the three climate
-  misses of the realism suite, diagnosed under step 4. Known faults are listed under steps 2 and 5 and pieces 3 to 5.
+  West-coast rain belts refitted on Earth (GEN_VERSION 15, 2026-12-04, under step 4).
+- Next: step 4 (climate for any era), in a climate session; the realism suite's three misses
+  are listed under step 4 (cold currents off the worlds' west coasts, maritime land at 45-60
+  degrees, weak monsoons). Known faults are listed under steps 2 and 5 and pieces 3 to 5.
 - Later: steps 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
@@ -265,25 +267,46 @@ The climate model only needs the terrain, so it runs on any snapshot. Every map 
 the timeline. A place can be rainforest at -20 Myr and desert at -10 Myr because its plate
 moved. Later: ice ages from the era's continents and orbit.
 
-The realism suite's three climate misses (100 worlds, GEN_VERSION 14; Earth inside the range on
-32 of 35 variables), with what a climate session found on 2026-12-04:
-- west coasts at 35-60 degrees too wet: worlds 1834 mm (1912 at GEN_VERSION 13), Earth 895.
-  The model is too wet there on Earth's own relief too (1230 mm). On Earth's west coasts it is
-  far too wet at 35-50 degrees (California 672 mm observed, 1560 in the model; Oregon 984 /
-  1950) and too dry at 55-60 (Norway, Alaska): the winter storms' rain sits too far towards
-  the equator, and the summer-dry belt of the subtropical highs is too narrow. The generated
-  worlds are wetter still, because their west coasts lack Earth's cold currents (the rain-out's
-  stability factor there averages 1.0 in winter, Earth's 0.85). Fixed in part: warm sea air over
-  a winter continent no longer rains out faster (London 1573 -> 1246 mm, observed 662). Needs:
-  the rain table (RAIN_TAB) and the storm track's season moved poleward, refitted on Earth;
-- land rain at 45-60 degrees too high: worlds 893 mm (930 before), Earth 599, the model on
-  Earth 542. Mostly geography: the worlds' land at 45-60 degrees is more maritime than Earth's
-  (Siberia, Canada); the same storm-track fix should help;
-- too little dry-winter climate (Koppen Cw + Dw): worlds 3.4%, Earth 8.1%, the model on Earth
-  2.9%. The East Asian and Indian monsoons are too weak (Beijing BSk instead of Dwa, Mumbai
-  615 mm against 2137). Counting the winter continent's cold high in full for rain (it counts a
-  quarter) brought Cw + Dw inside the range on 20 worlds but dried Chicago and Winnipeg into
-  steppe, so it was left out. Needs: a stronger summer monsoon.
+The realism suite's three climate misses (100 worlds; Earth inside the range on 32 of 35
+variables at GEN_VERSION 14 and 15), with what the climate sessions found on 2026-12-04.
+
+**West-coast rain belts (GEN_VERSION 15, 2026-12-04).** On Earth's own relief the model was far
+too wet on west coasts at 35-50 degrees (California 1560 mm against 672 observed) and too dry at
+55-60 (Norway, British Columbia, Alaska). Two causes, both fixed:
+- the polar front moved with the tropical rain belt, so in January it lay near 55 N and
+  Bergen and Juneau had easterlies. It now stays at 2.1 Hadley widths from the equator (63
+  degrees on Earth) in every season (`FRONT_K`, docs/WINDS.md);
+- rain from air forced up a slope was counted twice (the cold of high ground already makes the
+  air drop its excess water) and fell even under the subtropical highs' sinking air (the
+  Atacama's and the Namib's slopes got 1,000-2,400 mm). It is now 1.2 for 2 (`OROG_K`), scaled
+  by how readily the air rains there.
+Earth test (5 seeds, against GEN_VERSION 14): rain within a factor 2 59.0 -> 61.6%, r(log)
+0.500 -> 0.535, too wet 20.7 -> 18.4%, range RMSE 5.0 -> 4.8, summer share r 0.482 -> 0.501;
+land rain 45-60 N 511 -> 582 mm (observed 590); Earth's west coasts 1230 -> 1062 mm (895);
+Seattle 1893 -> 1530 (1290), Madrid 1583 -> 1069 (528). Costs: the mean land rain fell 739 ->
+681 mm (794), mostly at 15-30 degrees; Koppen 2 letters 51.1 -> 50.7%; Alice Springs BWh
+for BSh. Tried and dropped: a Hadley edge anchored in latitude (worse rain seasons and
+monsoons), a poleward rain table and a weaker westerly rain-out (dried the interiors: Chicago
+steppe), no rain from heat lows under the sinking air (no effect).
+
+Realism suite, 100 worlds, GEN_VERSION 14 -> 15: still 32 of 35, but most rain variables now
+sit near Earth's (land rain mean 887 -> 813 mm, Earth 794; 15-30 degrees 724 -> 576, Earth
+646; 30-45 degrees 693 -> 528, Earth 542; Koppen B, C and Cs at Earth's percentiles 45 to 56).
+Still outside:
+- west coasts at 35-60 degrees: worlds 1736 mm (1834 before), Earth 895, the model on Earth
+  1062. The rest is the worlds' geography, not the rain: their west coasts are higher (mean
+  height 500 to 850 m against Earth's 560, from coastal ranges) and have no cold currents (the
+  rain-out's stability factor there is about 1.0, Earth's 0.85). Next: check why the worlds'
+  oceans form no cold eastern-boundary currents off 35-60 degrees (oceanCurrents, upwelling);
+- land rain at 45-60 degrees: worlds 1018 mm (893 before), Earth 599, the model on Earth now
+  614. The worlds' land at these latitudes is far more maritime than Earth's (Siberia, Canada),
+  and the westerlies now reach it; a terrain question (continent sizes and positions) more than
+  a climate one;
+- too little dry-winter climate (Koppen Cw + Dw): worlds 2.5% (3.4 before), Earth 8.1%, the
+  model on Earth 1.7%. The East Asian and Indian monsoons are too weak (Beijing BSk instead of
+  Dwa, Mumbai 605 mm against 2137, Kolkata 435 against 1602). Counting the winter continent's
+  cold high in full for rain brought Cw + Dw inside the range on 20 worlds but dried Chicago
+  and Winnipeg into steppe. Needs: a stronger summer monsoon.
 
 ## 5. Planet settings and moons (M-L)
 

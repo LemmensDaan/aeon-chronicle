@@ -766,6 +766,13 @@ function generate(world, pack, rng) {
      - the westerlies blow as hard as the temperature contrast across the mid-latitudes allows
        (the thermal wind), divided by the rotation. The storms that carry their rain grow with
        its square, so each hemisphere's winter storms outdo its summer ones by its own contrast. */
+  /* FRONT_K: the polar front's latitude in Hadley widths, the same in both seasons (the
+     Icelandic and Aleutian lows stay near 60-65 degrees while the tropical rain belt moves);
+     OROG_K: the rain-out from air forced up a slope, scaled by how readily the air rains there
+     (OROG_A + OROG_B x the rain table, at most 1): under the subtropical highs' sinking air a
+     mountain wrings out little (the Atacama's and the Namib's slopes). Refitted on Earth's map,
+     GEN_VERSION 15; the cold of high ground already makes the air drop its excess water */
+  const FRONT_K = 2.1, OROG_K = 1.2, OROG_A = 0.3, OROG_B = 1;
   const circ = (function () {
     const S = 3, Wc = Math.ceil(W / S), Nc = Wc * H, oc = new Uint8Array(Nc), mc = new Float32Array(Nc);
     for (let y = 0; y < H; y++) for (let xc = 0; xc < Wc; xc++) {
@@ -823,7 +830,7 @@ function generate(world, pack, rng) {
       const uT = new Float32Array(N), vT = new Float32Array(N), rT = new Float32Array(N);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const i = y * W + x, it = belt[x], lat = DEGL[i], sd = lat >= it ? 1 : -1, dist = Math.abs(lat - it);
-        const span = 90 - sd * it, front = Math.min(2 * hadley, span - 5);
+        const span = 90 - sd * it, front = Math.max(hadley + 10, Math.min(FRONT_K * hadley - sd * it, span - 5));
         d[i] = dist <= hadley ? 30 * dist / hadley : dist <= front ? 30 + 30 * (dist - hadley) / (front - hadley) : 60 + 30 * (dist - front) / (span - front);
         /* the westerlies' gain, by the hemisphere the cell is in, between table degrees 28 and 70 */
         const w = clamp((d[i] - 28) / 10, 0, 1) * clamp((70 - d[i]) / 10, 0, 1);
@@ -1139,7 +1146,7 @@ function generate(world, pack, rng) {
            below and grows stable: the warm water's boost fades from 25 to 40 degrees */
         if (stab > 1) stab = 1 + (stab - 1) * (1 - clamp((dg - 25) / 15, 0, 1));
       }
-      FRAC[i] = clamp((0.045 * rFs[i] + rise * 2) * stab, 0, 0.8);
+      FRAC[i] = clamp((0.045 * rFs[i] + rise * OROG_K * clamp(OROG_A + OROG_B * rFs[i], 0, 1)) * stab, 0, 0.8);
     }
     let q1 = new Float32Array(N), q2 = new Float32Array(N);
     for (let it = 0; it < 90; it++) {
@@ -2202,8 +2209,10 @@ AEON.planetgen = { generate: generate, region: region };
    provinces; the mantle's two upwellings lift the ground over them. 14: the polar sea beyond the map as nine columns with
    more or less of the currents' heat, so its ice opens column by column as the tilt grows (no jump
    in the polar climate at 28 degrees); warm sea air over a winter continent no longer rains out
-   faster. */
-AEON.GEN_VERSION = 14;
+   faster. 15: the polar front at a fixed latitude (2.1 Hadley widths) in every season, so the
+   winter storms reach 55-65 degrees; rain from air forced up a slope weaker (1.2 for 2) and
+   small under the subtropical highs. */
+AEON.GEN_VERSION = 15;
 AEON.regiongen = region;
 
 })();

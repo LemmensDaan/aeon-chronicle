@@ -586,7 +586,7 @@ function buildTerrain(world) {
   /* the world's own wind, a vector a map cell (x east, y south): the planet's generated winds
      (planetgen.js winds: three belts a hemisphere, bent by noise and drawn in by the monsoon), read
      off the planet's grid for a region's cells; from latitude alone when they are not at hand */
-  const sq = world.square, pl = world.planet, gen = (pl || world)._gen;
+  const sq = world.square, pl = sq ? world.planet : null, gen = (pl || world)._gen;
   const PWd = pl ? pl.width : W, PHd = pl ? pl.height : H, NC = W * H;
   const windU = new Float32Array(NC), windV = new Float32Array(NC);
   const planetAt = function (A, fx, fy) {
@@ -834,7 +834,7 @@ function elevBand(r) {
    grid; the anomaly only from the planet's sea cells, so the coast keeps its water's colour. */
 function currentsField(c, w) {
   if (c.cur !== undefined) return c.cur;
-  const sq = w.square, pl = w.planet, g = (pl || w)._gen;
+  const sq = w.square, pl = sq ? w.planet : null, g = (pl || w)._gen;
   c.cur = null;
   if (!g || !g.CU || !g.sstA) return null;
   const W = w.width, H = w.height, N = W * H, R = w.regions;
@@ -921,7 +921,7 @@ function plateKind(pw, i, a, b) {
 function plateMarks(c, w) {
   if (c.plateMarks !== undefined) return c.plateMarks;
   c.plateMarks = null;
-  const pl = w.planet, g = (pl || w)._gen;
+  const pl = w.square ? w.planet : null, g = (pl || w)._gen;
   if (!g || !g.plates || typeof Path2D === "undefined") return null;
   const R = w.regions, W = w.width, H = w.height, sq = w.square, wrap = !sq, P = g.plates;
   const at = function (x, y) { if (y < 0 || y >= H) return -1; if (wrap) x = ((x % W) + W) % W; else if (x < 0 || x >= W) return -1; return y * W + x; };
@@ -1015,7 +1015,7 @@ const SEA_RAIN_LAT = [[0, 1.5], [8, 1.35], [15, 0.95], [25, 0.62], [35, 0.72], [
      currents) is wet; upwelling coasts are driest of all.
    Smoothed a little so it reads as broad bands. */
 function seaRainField(world) {
-  const pl = world.planet || world, g = pl._gen;
+  const pl = (world.square && world.planet) || world, g = pl._gen;
   if (!g || !g.U || !g.SST) return null;
   if (g.seaRain) return g.seaRain;
   const W = pl.width, H = pl.height, N = W * H, U = g.U, V = g.V;
@@ -1077,7 +1077,7 @@ function latAt(w, y) {
    sorts each stretch into its belt (F.belts) */
 function windField(c, w) {
   if (c.windF !== undefined) return c.windF;
-  const pl = w.planet, g = (pl || w)._gen;
+  const pl = w.square ? w.planet : null, g = (pl || w)._gen;
   c.windF = null;
   if (!g || !g.U) return null;
   const W = w.width, H = w.height, N = W * H;

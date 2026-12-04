@@ -16,7 +16,7 @@
    The plates' motion comes from the forces at their edges: sinking slabs pull a plate towards
    its trenches, ridges push it away from them, and colliding continents resist each other.
    The plates turn towards that motion over a few million years, and the planet's mean speed is
-   held at `speed` (the interior heat sets it later, step 2).
+   held at `speed` times the square of the interior's heat (step 2).
 
    Piece 3 adds the events: continents that run into each other join (a suture), plates split
    along rifts through large continents, very large plates split, and old ocean floor at a
@@ -27,6 +27,9 @@
    continents join, thins at rifts, wears down above the sea and spreads where it stands higher
    than the planet's gravity allows. The sea fills the hollows to Earth's volume (see heights).
    The heights do not change how the plates move.
+
+   Step 2 adds the interior (see interior): the heat that sets the plates' speed, plumes that
+   make hotspot chains and large igneous provinces, and the mantle's broad swells.
 
    The same seed gives the same planet at any grid size: plates and continents are laid out
    from noise in 3D space and from places on the sphere, not from cell numbers. */
@@ -84,12 +87,33 @@ const DEFAULTS = {
   thin: 0.5,         /* km a Myr: continent next to young ocean (under riftAge) is stretched thin */
   riftAge: 40,       /* Myr: how long a rifted margin goes on stretching (and so sinking) */
   tRift: 22,         /* km: the thinnest that stretching leaves a continent's crust */
-  erode: 0.08,       /* per Myr: km of rock worn away a Myr, per km of height above the sea */
+  erode: 0.1,        /* per Myr: km of rock worn away a Myr, per km of height above the sea (0.08 before step 2 added the plumes' crust) */
   grade: 0.3,        /* m a km: the slope up from the coast that rivers wear the land down to */
   plain: 1500,       /* m: lower ground wears more slowly, by (height / plain)^2: low plains have little relief */
   suture: 40,        /* Myr: after two continents join, the push along the suture fades over this time (India still pushes into Asia 50 Myr on) */
   shelf: 200,        /* m: worn rock fills the sea off the coast up to this depth */
   flow: 0.03,        /* per Myr: how fast thick, hot crust (over 40 km) flows sideways to thinner crust */
+
+  /* the interior (step 2): a heat budget and mantle plumes. Plume fluxes and swells are from
+     Sleep (1990) and Courtillot et al. (2003); the large igneous provinces from Coffin and
+     Eldholm (1994). */
+  age: 4500,         /* Myr: the planet's age today (Earth 4,500) */
+  size: 1,           /* radius, times Earth's: a small planet cools faster */
+  cool: 4000,        /* Myr: the interior's heat falls by e in this time on an Earth-sized planet */
+  plumes: 18,        /* plumes alive at once, on average, at Earth's heat today (Earth 15 to 20 strong ones) */
+  plumeLife: 120,    /* Myr: a plume's mean life (Hawaii over 80, Tristan about 130) */
+  plumeFlux: 0.2,    /* km^3 a year: the strongest plumes' output (Hawaii about 0.2); others down to a twentieth of it */
+  plumeKm: 120,      /* km: the width of the volcanoes over a plume */
+  plumeTop: 500,     /* m: the highest that a plume's lava piles up above the sea, as a cell's mean (Iceland about 500) */
+  plumeCont: 0.2,    /* the share of a plume's output that adds to a continent above it (thick ground melts less) */
+  swell: 700,        /* m (dry): the swell over the strongest plumes (Hawaii about 1,000 m under water) */
+  swellKm: 500,      /* km: a swell's half-width */
+  lipMin: 0.1,       /* km^3 a year: plumes at least this strong start with a large igneous province */
+  lipVol: 3,         /* million km^3: the largest province's volume (the Siberian Traps about 3; Deccan 1) */
+  lipKm: 600,        /* km: a province's half-width */
+  lipRift: 0.5,      /* the chance that a province under a continent splits it (the Atlantic, the Deccan) */
+  superswell: 400,   /* m (dry): the mantle's two broad upwellings (Africa, the South Pacific) stand this high,
+                        and the ring between them half as low */
 };
 
 const OCEAN = 0, CONT = 1;
@@ -225,9 +249,27 @@ function create(seed, opts) {
     seed: seed, o: o, g: g, N: N, MP: MP, plates: plates, t: o.start, steps: 0, nextUid: NP,
     own: Int16Array.from(own0), kind: new Uint8Array(N), born: new Float32Array(N), trench: new Uint8Array(N),
     cache: new Int32Array(N * MP), W2: Math.ceil(MP / 32), cov: null, spacing: Math.sqrt(4 * Math.PI / N), snaps: [], made: 0, sunk: 0, hidden: 0,
-    rng: AEON.RNG(seed + ":plate-events"), noise: noiseA, events: [], counts: { rift: 0, split: 0, margin: 0, old: 0, weld: 0, merge: 0 },
+    rng: AEON.RNG(seed + ":plate-events"), noise: noiseA, events: [], counts: { rift: 0, split: 0, margin: 0, old: 0, weld: 0, merge: 0, lip: 0, province: 0 },
     sea: 0, done: false,
+    /* the interior (step 2) */
+    heat: heatAt(o, o.start), field: true, prng: AEON.RNG(seed + ":plumes"), plumes: [], lips: [], lipQueue: [],
+    ssAxis: null, ss: new Float32Array(N), dyn: new Float32Array(N), add: new Float32Array(N),
   };
+  {
+    const r = sim.prng, z = r.range(-1, 1), th = r.range(0, 2 * Math.PI), s = Math.sqrt(1 - z * z);
+    sim.ssAxis = [s * Math.cos(th), s * Math.sin(th), z];
+    for (let c = 0; c < N; c++) {
+      const a = X[3 * c] * sim.ssAxis[0] + X[3 * c + 1] * sim.ssAxis[1] + X[3 * c + 2] * sim.ssAxis[2];
+      sim.ss[c] = o.superswell * (1.5 * a * a - 0.5);
+    }
+    sim.dyn.set(sim.ss);
+    /* the plumes alive at the start, part way through their lives, with no province */
+    const n0 = Math.round(o.plumes * sim.heat);
+    for (let k = 0; k < n0; k++) {
+      const life = o.plumeLife * r.range(0.4, 1.6), p = newPlume(sim, o.start - r.range(0, life), life);
+      p.lip = false;
+    }
+  }
   for (let c = 0; c < N; c++) { const p = plates[own0[c]]; sim.kind[c] = p.kind[c]; sim.born[c] = p.born[c]; }
   for (let c = 0; c < N; c++) for (let k = 0; k < NP; k++) sim.cache[c * MP + k] = c;
   sim.cov = new Uint32Array(N * sim.W2);
@@ -371,7 +413,7 @@ function step(sim) {
       const c = take[i], p = take[i + 1];
       if (p < 0) continue;
       const pl = plates[p], b = cache[c * MP + p];
-      pl.member[b] = 1; pl.kind[b] = OCEAN; pl.born[b] = sim.t; pl.crust[b] = o.tOcean;
+      pl.member[b] = 1; pl.kind[b] = OCEAN; pl.born[b] = sim.t; pl.crust[b] = o.tOcean + 2 * (sim.heat - 1);
       own[c] = p; kind[c] = OCEAN; born[c] = sim.t; made++;
     }
     for (let i = 0; i < take.length; i += 2) {
@@ -448,7 +490,7 @@ function step(sim) {
   }
 
   /* 6. the plates turn towards the motion their edge forces ask for; larger plates and plates
-     with deep continental keels answer more slowly. The mean speed stays at o.speed. */
+     with deep continental keels answer more slowly. The mean speed is o.speed x heat^2 (step 2). */
   const target = [];
   let S2 = 0;
   for (let k = 0; k < NP; k++) {
@@ -460,7 +502,7 @@ function step(sim) {
     S2 += quad(p.M, w);
   }
   if (S2 > 0) {
-    const scale = o.speed * CM_YR / Math.sqrt(S2 / N), a = Math.min(1, dt / o.relax);
+    const scale = o.speed * sim.heat * sim.heat * CM_YR / Math.sqrt(S2 / N), a = Math.min(1, dt / o.relax);
     for (let k = 0; k < NP; k++) {
       const p = plates[k], w = target[k];
       if (!w) continue;
@@ -475,7 +517,9 @@ function step(sim) {
     const k = own[c]; cov[c * W2 + (k >> 5)] |= 1 << (k & 31);
   }
 
-  /* the crust thickens, thins, wears down and spreads (piece 4) */
+  /* the interior's heat, plumes and swells (step 2); then the crust thickens, thins, wears down
+     and spreads (piece 4) */
+  interior(sim);
   heights(sim);
 
   /* 7. plates split: rifts in large continents, very large plates, and old ocean floor that
@@ -669,6 +713,15 @@ function splitOne(sim) {
     mScore[k] += (age - o.marginAge) / 100;
     if (age > mAge[k]) { mAge[k] = age; mCell[k] = c; }
   }
+  /* a large igneous province under a continent: the plate over it splits there, within 10 Myr */
+  while (sim.lipQueue.length) {
+    const q = sim.lipQueue[0];
+    if (sim.t > q.until) { sim.lipQueue.shift(); continue; }
+    const k = own[q.cell];
+    if (kind[q.cell] !== CONT || sim.t - plates[k].made < o.calm) break;
+    sim.lipQueue.shift();
+    if (splitPlate(sim, k, slot, "rift", -1, q.cell)) { sim.counts.lip++; return true; }
+  }
   const rng = sim.rng;
   for (let k = 0; k < NP; k++) {
     const p = plates[k];
@@ -686,8 +739,9 @@ function splitOne(sim) {
 }
 
 /* type: "rift", "split", "margin" or "old"; cell: the oldest margin cell (margin) or the
-   oldest ocean floor (old), on the planet's grid */
-function splitPlate(sim, k, slot, type, marginCell) {
+   oldest ocean floor (old), on the planet's grid; at: the planet cell that a rift runs through
+   (over a large igneous province), else it runs through the continent's centre */
+function splitPlate(sim, k, slot, type, marginCell, at) {
   const o = sim.o, g = sim.g, N = sim.N, MP = sim.MP, P = g.P, plates = sim.plates, p = plates[k], cache = sim.cache, rng = sim.rng;
   const minSide = Math.max(8, Math.round(N * 0.01));
   let sel = null, nSel = 0, members = 0;
@@ -708,7 +762,7 @@ function splitPlate(sim, k, slot, type, marginCell) {
     if (nSel < minSide || members - nSel < minSide) return false;
   } else {
     if (type === "old" && marginCell < 0) return false;
-    const cen = type === "rift" ? centroid(p, P, (b) => p.kind[b] === CONT) : type === "old" ? [P[3 * marginCell], P[3 * marginCell + 1], P[3 * marginCell + 2]] : centroid(p, P, () => true);
+    const cen = type === "rift" ? (at >= 0 ? [P[3 * at], P[3 * at + 1], P[3 * at + 2]] : centroid(p, P, (b) => p.kind[b] === CONT)) : type === "old" ? [P[3 * marginCell], P[3 * marginCell + 1], P[3 * marginCell + 2]] : centroid(p, P, () => true);
     for (let tries = 0; tries < 4 && !sel; tries++) {
       const z = rng.range(-1, 1), th = rng.range(0, 2 * Math.PI), r = Math.sqrt(1 - z * z);
       const n = unit3(cross(cen, [r * Math.cos(th), r * Math.sin(th), z]));
@@ -755,6 +809,102 @@ function splitPlate(sim, k, slot, type, marginCell) {
   return true;
 }
 
+/* ------------------------------------------------------------ the interior (step 2) ---- */
+/* The interior is a few numbers, not a model of the mantle:
+     - heat: it falls by e every o.cool Myr (sooner on a smaller planet) and is 1 for Earth
+       today. The plates' mean speed goes as heat^2 (the heat that a cooling plate loses goes as
+       the root of its speed), plumes come more often, and new ocean crust is thicker;
+     - two broad upwellings of the mantle, fixed in the mantle's frame and on opposite sides of
+       the planet, lift the ground over them (Africa, the South Pacific); the ring between them,
+       where old plates sink, is lower;
+     - plumes rise at seeded places and times, more often over the upwellings. A plume stays put
+       in the mantle while the plates move over it: it adds volcanic crust to the ground above it,
+       so a chain of islands and seamounts trails behind (Hawaii), or a thick plateau where it
+       sits under a ridge (Iceland), and it lifts a broad swell round it. A strong plume starts
+       with a large igneous province: millions of km^3 of basalt within a few Myr, which may
+       split the continent above it;
+     - the core: a magnetic field while the interior is warm enough (it keeps the air). */
+function heatAt(o, t) {
+  return Math.exp(-(o.age + t) / (o.cool * o.size)) / Math.exp(-4500 / o.cool);
+}
+
+/* the cells within maxKm of the unit vector u (at least the nearest), with their distances in km */
+function cellsNear(g, u, maxKm, from) {
+  const P = g.P, start = g.start, nb = g.nb, c0 = AEON.hexsphere.nearest(g, u[0], u[1], u[2], from);
+  const dKm = (c) => Math.acos(Math.max(-1, Math.min(1, P[3 * c] * u[0] + P[3 * c + 1] * u[1] + P[3 * c + 2] * u[2]))) * R_KM;
+  const seen = new Set([c0]), cells = [c0], d = [dKm(c0)];
+  for (let h = 0; h < cells.length; h++) {
+    const c = cells[h];
+    for (let q = start[c]; q < start[c + 1]; q++) {
+      const j = nb[q];
+      if (seen.has(j)) continue;
+      seen.add(j);
+      const dj = dKm(j);
+      if (dj <= maxKm) { cells.push(j); d.push(dj); }
+    }
+  }
+  return { c0: c0, cells: cells, d: d };
+}
+
+/* a new plume, born at time t (or earlier, for those alive at the start) */
+function newPlume(sim, t, life) {
+  const o = sim.o, r = sim.prng, g = sim.g;
+  let u;
+  for (let tries = 0; tries < 30; tries++) {
+    const z = r.range(-1, 1), th = r.range(0, 2 * Math.PI), s = Math.sqrt(1 - z * z);
+    u = [s * Math.cos(th), s * Math.sin(th), z];
+    const a = u[0] * sim.ssAxis[0] + u[1] * sim.ssAxis[1] + u[2] * sim.ssAxis[2];
+    if (r.next() < 0.3 + 0.7 * Math.max(0, 1.5 * a * a - 0.5)) break;
+  }
+  const flux = o.plumeFlux * Math.pow(20, -r.next()) * Math.min(1.5, sim.heat);
+  const near = cellsNear(g, u, o.plumeKm / 2), sw = cellsNear(g, u, 2.5 * o.swellKm, near.c0);
+  const vw = near.cells.map((c, i) => Math.exp(-Math.pow(near.d[i] / (o.plumeKm / 2), 2)));
+  const sww = sw.cells.map((c, i) => Math.exp(-Math.pow(sw.d[i] / o.swellKm, 2)));
+  const p = { u: u, cell: near.c0, flux: flux, born: t, dies: t + (life || o.plumeLife * r.range(0.4, 1.6)),
+    vc: near.cells, vw: vw, sc: sw.cells, sw: sww, lip: flux >= o.lipMin };
+  sim.plumes.push(p);
+  return p;
+}
+
+/* before the heights each step: the heat, plumes born and dying, the crust the plumes add
+   (sim.add, km) and the mantle's lift under the ground (sim.dyn, dry m) */
+function interior(sim) {
+  const o = sim.o, g = sim.g, area = g.area, r = sim.prng, dt = o.dt, KM2 = R_KM * R_KM;
+  sim.heat = heatAt(o, sim.t);
+  sim.field = sim.heat > 0.35 && o.size >= 0.3;
+  /* births: o.plumes alive on average at Earth's heat, more on a hotter planet */
+  const births = o.plumes * sim.heat / o.plumeLife * dt;
+  let n = Math.floor(births) + (r.next() < births - Math.floor(births) ? 1 : 0);
+  while (n-- > 0) {
+    const p = newPlume(sim, sim.t);
+    if (!p.lip) continue;
+    /* a large igneous province: its volume spread over lipKm round the plume, in one step */
+    const V = o.lipVol * 1e6 * Math.min(1, p.flux / o.plumeFlux), L = cellsNear(g, p.u, 2.5 * o.lipKm, p.cell);
+    const w = L.cells.map((c, i) => Math.exp(-Math.pow(L.d[i] / o.lipKm, 2)));
+    let wa = 0, wc = 0, ws = 0;
+    L.cells.forEach((c, i) => { wa += w[i] * area[c] * KM2; ws += w[i]; if (sim.kind[c] === CONT) wc += w[i]; });
+    L.cells.forEach((c, i) => { sim.add[c] += V * w[i] / wa; });
+    sim.counts.province = (sim.counts.province || 0) + 1;
+    sim.lips.push({ t: sim.t, u: p.u, vol: V, cont: wc / ws });
+    if (wc / ws > 0.3 && r.next() < o.lipRift) sim.lipQueue.push({ cell: p.cell, until: sim.t + 10 });
+  }
+  sim.plumes = sim.plumes.filter((p) => p.dies > sim.t);
+  /* the plumes' volcanoes and swells; a plume fades over its last 10 Myr */
+  const dyn = sim.dyn;
+  dyn.set(sim.ss);
+  for (const p of sim.plumes) {
+    const f = p.flux * Math.max(0, Math.min(1, (p.dies - sim.t) / 10));
+    let wa = 0;
+    for (let i = 0; i < p.vc.length; i++) wa += p.vw[i] * area[p.vc[i]] * KM2;
+    for (let i = 0; i < p.vc.length; i++) {
+      const c = p.vc[i];
+      sim.add[c] += f * 1e6 * dt * p.vw[i] / wa * (sim.kind[c] === CONT ? o.plumeCont : 1);
+    }
+    const s = o.swell * Math.sqrt(f / o.plumeFlux);
+    for (let i = 0; i < p.sc.length; i++) dyn[p.sc[i]] += s * p.sw[i];
+  }
+}
+
 /* ------------------------------------------------------------------ heights ----------- */
 /* Piece 4. Each cell's crust has a thickness in km, and the height follows from it: the crust
    floats on the mantle (isostasy), so thick crust stands high, as a ship with a deep hull rides
@@ -773,7 +923,8 @@ function splitPlate(sim, k, slot, type, marginCell) {
      - crust thicker than the planet's gravity allows spreads out sideways into a plateau (Tibet),
        and thick, hot crust (over 40 km) slowly flows towards thinner crust.
      - the worn rock is laid down off the same plate's coasts, up to a shelf's depth.
-   Not yet: rain (wet ranges wear faster), hotspots and the mantle's swells (step 2). */
+     - plumes add volcanic crust, and the mantle's swells lift the ground (step 2, interior).
+   Not yet: rain (wet ranges wear faster). */
 
 /* each cell's crust thickness (km) and the plate cell it comes from */
 function crustNow(sim) {
@@ -792,10 +943,10 @@ function crustNow(sim) {
    from its age (measured under water, so divided by WET to make it dry), raised by any crust
    thicker than new ocean crust (an arc or a plateau). */
 function dryHeights(sim, cr) {
-  const o = sim.o, N = sim.N, kind = sim.kind, born = sim.born, T = cr.T, z = new Float32Array(N);
+  const o = sim.o, N = sim.N, kind = sim.kind, born = sim.born, T = cr.T, z = new Float32Array(N), dyn = sim.dyn;
   for (let c = 0; c < N; c++) {
-    if (kind[c] === CONT) z[c] = 1000 * FREE * (T[c] - o.tSea);
-    else z[c] = -depthOfAge(sim.t - born[c]) / WET + 1000 * FREE * (T[c] - o.tOcean);
+    if (kind[c] === CONT) z[c] = 1000 * FREE * (T[c] - o.tSea) + dyn[c];
+    else z[c] = -depthOfAge(sim.t - born[c]) / WET + 1000 * FREE * (T[c] - o.tOcean) + dyn[c];
   }
   return z;
 }
@@ -908,6 +1059,9 @@ function heights(sim) {
   const L = sim.sea, area = g.area, worn = new Float64Array(plates.length);
   for (let c = 0; c < N; c++) {
     let t = T[c];
+    /* the plumes' lava piles up to plumeTop above the sea at most, as a cell's mean
+       (a 120 km cell over Hawaii is mostly sea); the rest flows away into the sea */
+    if (sim.add[c] > 0) { const room = (L + o.plumeTop - z[c]) / (1000 * FREE); if (room > 0) t += Math.min(sim.add[c], room); }
     t += (o.oroRate * oro[c] + o.arcRate * arc[c]) * dt;
     if (rift[c] > 0 && t > o.tRift) t = Math.max(o.tRift, t - o.thin * rift[c] * dt);
     /* wear: about erode x height for high ground, much less on low plains (little relief) */
@@ -957,7 +1111,8 @@ function heights(sim) {
     if (over > 0) T[c] -= over * kmPerM;
   }
 
-  /* back onto the plates */
+  sim.add.fill(0);
+
   /* back onto the plates, as changes. The planet's grid and a plate's turned grid do not line up,
      so some plate cells get two planet cells and some none: a plate cell that none landed on
      takes the mean change of its neighbours, so its crust does not fall behind. */
@@ -1083,13 +1238,15 @@ function snapshot(sim) {
     hidden: sim.hidden / N,
     active: sim.active || 0, seaLevel: L, land: land / (4 * Math.PI), landMean: land ? landH / land : 0, top: top, shelf: sea ? shelf / sea : 0,
     hyps: HYPS.map((h, k) => [h, 100 * above[k] / (4 * Math.PI)]), contCrust: cont ? tSum / cont : 0,
+    heat: sim.heat, field: sim.field, plumes: sim.plumes.length, provinces: sim.counts.province, lipRifts: sim.counts.lip,
     rifts: sim.counts.rift, splits: sim.counts.split, margins: sim.counts.margin, olds: sim.counts.old, welds: sim.counts.weld, merges: sim.counts.merge,
   };
   sim.made = 0; sim.sunk = 0;
   for (const k in sim.counts) sim.counts[k] = 0;
   const uid = new Int32Array(plates.length);
   plates.forEach((p, i) => { uid[i] = p.uid; });
-  return { t: sim.t, uid: uid, own: Int16Array.from(own), kind: Uint8Array.from(kind), age: age, elev: elev, crust: crust, bnd: bnd, bsp: bsp, sea: L, trench: Uint8Array.from(sim.trench), stats: stats };
+  const plumes = sim.plumes.map((p) => ({ x: p.u[0], y: p.u[1], z: p.u[2], flux: p.flux, age: sim.t - p.born }));
+  return { t: sim.t, uid: uid, plumes: plumes, own: Int16Array.from(own), kind: Uint8Array.from(kind), age: age, elev: elev, crust: crust, bnd: bnd, bsp: bsp, sea: L, trench: Uint8Array.from(sim.trench), stats: stats };
 }
 
 /* What the game's map is made from (planetgen.js): the last snapshot and each plate's motion, as
@@ -1098,7 +1255,7 @@ function lastFrame(sim) {
   const s = sim.snaps[sim.snaps.length - 1], NP = sim.plates.length, w = new Float64Array(3 * NP);
   sim.plates.forEach((p, k) => { w[3 * k] = p.w[0]; w[3 * k + 1] = p.w[1]; w[3 * k + 2] = p.w[2]; });
   return { seed: String(sim.seed), f: sim.o.f, t: s.t, own: s.own, kind: s.kind, age: s.age, elev: s.elev, crust: s.crust,
-    bnd: s.bnd, bsp: s.bsp, trench: s.trench, sea: s.sea, w: w, uid: s.uid, stats: s.stats };
+    bnd: s.bnd, bsp: s.bsp, trench: s.trench, sea: s.sea, w: w, uid: s.uid, plumes: s.plumes, field: sim.field, stats: s.stats };
 }
 
 /* ------------------------------------------------------------------ run --------------- */

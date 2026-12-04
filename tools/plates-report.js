@@ -83,6 +83,26 @@ for (const seed of SEEDS) {
   row("Earth", "", EARTH.land, EARTH.shelf, EARTH.landMean, "", "35-40", EARTH.hyps);
   console.log("         highest: " + EARTH.top);
 
+  /* the interior (step 2): heat, plumes and large igneous provinces, and today's plumes with the
+     height of the ground over them */
+  console.log("\n  interior:   Myr   heat  speed  plumes  provinces  province rifts (in the 50 Myr before)");
+  const iv = { provinces: 0, lipRifts: 0 };
+  for (const sn of sim.snaps) {
+    const st = sn.stats;
+    for (const k in iv) iv[k] += st[k] || 0;
+    if (Math.round(st.t) % 50 !== 0) continue;
+    console.log("           " + pad(Math.round(st.t), 6) + pad(st.heat.toFixed(2), 7) + pad(r1(st.speed), 7) + pad(st.plumes, 8) + pad(iv.provinces, 11) + pad(iv.lipRifts, 16));
+    for (const k in iv) iv[k] = 0;
+  }
+  const last = sim.snaps[sim.snaps.length - 1];
+  console.log("  Earth: about 15 to 20 strong plumes; a province every 20 to 30 Myr. Magnetic field: " + (last.stats.field ? "yes" : "no"));
+  console.log("  today's plumes:  lat    lon  km3/yr  age Myr  over      height m");
+  for (const p of last.plumes.slice().sort((a, b) => b.flux - a.flux)) {
+    const c = HX.nearest(sim.g, p.x, p.y, p.z, 0);
+    console.log("               " + pad(Math.round(Math.asin(p.z) * 180 / Math.PI), 6) + pad(Math.round(Math.atan2(p.y, p.x) * 180 / Math.PI), 7) + pad(p.flux.toFixed(3), 8) +
+      pad(Math.round(p.age), 9) + "  " + (last.kind[c] ? "continent" : "ocean    ") + pad(last.elev[c], 9));
+  }
+
   if (PNG) {
     const W = 480, H = 240, s = HX.sampler(sim.g, W, H, 90);
     const frames = sim.snaps.filter((sn) => Math.round(sn.t) % 100 === 0);

@@ -585,10 +585,19 @@ function generate(world, pack, rng) {
       if (cont[i] && hm[i] > 2000 && dConv[i] > 1) plateau[i] = hm[i];
       if (cont[i] && crust[i] > 40 && dConv[i] > 3 && hm[i] > 300) suture[i] = 400;
     }
+    /* hotspots: today's plumes strong enough to make a chain (a twentieth of a km^3 a year and
+       more; Earth has some 15 of them), on the map's cells */
+    const hotspots = [];
+    for (const p of fr.plumes || []) {
+      if (p.flux < 0.03) continue;
+      const lat = Math.asin(p.z) * 180 / Math.PI, lon = (Math.atan2(p.y, p.x) * 180 / Math.PI + 360) % 360;
+      const y = Math.round((HX.MAP_LAT - lat) / (2 * HX.MAP_LAT) * H - 0.5), x = Math.round(lon / 360 * W - 0.5);
+      if (y >= 0 && y < H) hotspots.push({ x: (x + W) % W, y: y });
+    }
     world.seaRise = 0;
-    world.plates = { f: fr.f, cells: g.N, sea: Math.round(fr.sea) };
+    world.plates = { f: fr.f, cells: g.N, sea: Math.round(fr.sea), heat: fr.stats ? fr.stats.heat : 1, field: fr.field !== false };
     return { plateOf: plateOf, plates: plates, cont: cont, uplift: uplift, upliftM: upliftM, stress: stress, srcAmp: srcAmp,
-      hotspots: [], geoBase: geoBase, suture: suture, plateau: plateau, hm: hm };
+      hotspots: hotspots, geoBase: geoBase, suture: suture, plateau: plateau, hm: hm };
   }
 
   const useSim = !terrainIn && AEON.tectonics && AEON.hexsphere;
@@ -2168,8 +2177,10 @@ AEON.planetgen = { generate: generate, region: region };
    heat as a source in the heat budget, the air carrying the rest (docs/OCEAN_HEAT.md). 11: sea ice in
    the heat budget; the currents start from its sea and the frozen seas come from its ice. 12: the
    terrain from 500 Myr of deep-time plates (js/tectonics.js, 10,242 cells): heights from the
-   crust's thickness, the sea's level from its volume; no hotspots yet. */
-AEON.GEN_VERSION = 12;
+   crust's thickness, the sea's level from its volume; no hotspots yet. 13: the interior
+   (step 2): the heat sets the plates' speed; plumes make hotspot chains, swells and large igneous
+   provinces; the mantle's two upwellings lift the ground over them. */
+AEON.GEN_VERSION = 13;
 AEON.regiongen = region;
 
 })();

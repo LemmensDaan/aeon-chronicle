@@ -27,7 +27,7 @@
 </head>
 <body>
 <h1>Deep-time plates</h1>
-<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, pieces 2 to 5). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Continents that collide join; plates split along rifts; old ocean floor breaks away and starts to sink. Heights come from the crust's thickness: it thickens where plates close, thins at rifts, wears down above the sea and spreads where it stands too high; the sea fills the hollows to Earth's volume. The game's map is the last frame of this run, on the 10,242-cell grid.</p>
+<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, pieces 2 to 5, and step 2). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Continents that collide join; plates split along rifts; old ocean floor breaks away and starts to sink. Heights come from the crust's thickness: it thickens where plates close, thins at rifts, wears down above the sea and spreads where it stands too high; the sea fills the hollows to Earth's volume. The interior (step 2) sets the plates' speed from its heat, and plumes (rings, sized by their output) leave chains of volcanic islands and seamounts, lift swells and now and then pour out a large igneous province. The game's map is the last frame of this run, on the 10,242-cell grid.</p>
 
 <div class="bar">
   <label>Seed <input id="seed" value="42"></label>
@@ -68,6 +68,14 @@ function draw() {
   const k = Math.min(+$("time").value, sim.snaps.length - 1), snap = sim.snaps[k], mode = $("mode").value;
   TK.paint(snap, mode, sampler, img.data);
   cx.putImageData(img, 0, 0);
+  /* the plumes alive at this moment: rings sized by their output */
+  cx.lineWidth = 2;
+  for (const p of snap.plumes || []) {
+    const lat = Math.asin(p.z) * 180 / Math.PI, lon = (Math.atan2(p.y, p.x) * 180 / Math.PI + 360) % 360;
+    const x = lon / 360 * W, y = (90 - lat) / 180 * H, r = 3 + 25 * Math.sqrt(p.flux);
+    cx.strokeStyle = "rgba(0,0,0,0.6)"; cx.beginPath(); cx.arc(x, y, r + 1.5, 0, 6.2832); cx.stroke();
+    cx.strokeStyle = "rgb(255,120,40)"; cx.beginPath(); cx.arc(x, y, r, 0, 6.2832); cx.stroke();
+  }
   $("tlabel").textContent = Math.round(snap.t) + " Myr";
   $("legend").innerHTML = LEGENDS[mode].map((l) => `<span style="--c:${l[1]}">${l[0]}</span>`).join("");
   const s = snap.stats, r1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
@@ -78,19 +86,20 @@ function draw() {
     ["ocean floor age", "mean " + r1(s.oceanAge) + ", oldest " + Math.round(s.oceanAgeMax) + " Myr", "mean about 60, oldest about 180"],
     ["plate speed", r1(s.speed) + " cm a year", "4 to 5"],
     ["new ocean floor", r1(s.madeKm2yr) + " km² a year", "about 3"],
-    ["events so far", evText(k), "rifts, splits, old floor that starts to sink, continents joining"],
+    ["events so far", evText(k), "a province every 20 to 30 Myr"],
     ["land", r1(100 * s.land) + "% of the surface; mean height " + Math.round(s.landMean) + " m, highest " + Math.round(s.top) + " m", "29%; 840 m; about 5,000 m for a 120 km cell"],
     ["sea", "level " + Math.round(s.seaLevel) + " m from the datum; " + r1(100 * s.shelf) + "% of it under 200 m deep", "about 7.5% shelf"],
     ["surface above 0 / 1,000 / 2,000 / 4,000 m", [0, 1000, 2000, 4000].map((h) => r1(s.hyps.find((x) => x[0] === h)[1]) + "%").join(" / "), "29 / 8.5 / 3.2 / 0.6%"],
+    ["interior", "heat " + s.heat.toFixed(2) + " of Earth's today; " + s.plumes + " plumes; magnetic field: " + (s.field ? "yes" : "no"), "15 to 20 strong plumes"],
     ["crust thickness", "continents mean " + r1(s.contCrust) + " km; " + Math.round(100 * s.active) + "% of its coast is an active margin", "35 to 40 km; about a third"],
   ];
   $("stats").innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="color:var(--dim)">${r[2]}</td></tr>`).join("");
 }
 
 function evText(k) {
-  const e = { rifts: 0, splits: 0, margins: 0, olds: 0, welds: 0, merges: 0 };
+  const e = { rifts: 0, splits: 0, margins: 0, olds: 0, welds: 0, merges: 0, provinces: 0, lipRifts: 0 };
   for (let i = 0; i <= k; i++) for (const n in e) e[n] += sim.snaps[i].stats[n] || 0;
-  return e.rifts + " rifts, " + e.splits + " large-plate splits, " + (e.margins + e.olds) + " new trenches, " + (e.welds + e.merges) + " joins";
+  return e.rifts + " rifts, " + e.splits + " large-plate splits, " + (e.margins + e.olds) + " new trenches, " + (e.welds + e.merges) + " joins, " + e.provinces + " large igneous provinces (" + e.lipRifts + " split a continent)";
 }
 
 function setRange() {

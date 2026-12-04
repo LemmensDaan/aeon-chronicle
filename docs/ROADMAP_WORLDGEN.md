@@ -9,9 +9,10 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
 **Where we are** (updated at the end of every piece, so a new session can start from here):
 - Done: step 1 (Earth climate test); step 3 piece 1 (hex sphere grid); step 3 piece 2 (plates
   that move); step 3 piece 3 (collisions and rifts, 2026-11-30); step 3 piece 4 (heights from
-  physics, 2026-12-02); step 3 piece 5 (the game uses the plates, GEN_VERSION 12, 2026-12-03).
-- Next: steps 2 and 5 (small add-ons: the interior's heat and hotspots; planet settings and
-  moons). Known faults are listed under pieces 3 to 5.
+  physics, 2026-12-02); step 3 piece 5 (the game uses the plates, GEN_VERSION 12, 2026-12-03);
+  step 2 (the interior: heat, plumes, provinces, GEN_VERSION 13, 2026-12-03).
+- Next: step 5 (planet settings and moons). Known faults are listed under step 2 and pieces 3
+  to 5.
 - Later: steps 4, 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
@@ -73,6 +74,45 @@ it would not show on the map. Instead:
 - **Boundary volcanism** comes from the plates: arcs over subduction zones, rifts, ridges.
 - **The core** is one fact: a magnetic field or not, which decides whether the planet keeps its
   atmosphere.
+
+**Done 2026-12-03** (`interior` in `js/tectonics.js`, GEN_VERSION 13):
+- heat: falls by e every 4,000 Myr on an Earth-sized planet (sooner on a smaller one: settings
+  `age`, `size`, `cool`), so it is 1.13 times today's at -500 Myr. The plates' mean speed is
+  5 cm a year times heat^2 (the heat that a cooling plate loses goes as the root of its speed):
+  about 5.5 cm a year 250 Myr ago, 4.5 today. New ocean crust is 2 km thicker per unit of extra
+  heat. With a constant speed instead, Earth falls inside the realism suite's range on 4 fewer
+  variables (30 worlds);
+- the mantle's two broad upwellings: a degree-2 pattern fixed in the mantle, +400 m over the
+  two upwellings and -200 m on the ring between them (dry heights);
+- plumes: 18 alive on average at today's heat (seeds 42, 7 and 99: 10 to 25 at a time), each
+  living 50 to 190 Myr, fixed in the mantle and likelier over the upwellings. Their output is
+  0.01 to 0.2 km^3 a year (Hawaii about 0.2), laid down as crust under the cell above them (a
+  fifth of it under a continent), so chains of islands and seamounts trail behind as the plate
+  moves on; the lava piles up to 500 m above the sea at most (a cell's mean). Each lifts a
+  swell of up to 700 m (dry) with a half-width of 500 km. About two thirds of today's plumes
+  stand under land or an island;
+- large igneous provinces: plumes of 0.1 km^3 a year and more start with one, up to 3 million
+  km^3 spread over 600 km in one step: 12 to 24 in 500 Myr (Earth: one every 20 to 30 Myr).
+  Half of those under a continent split it within 10 Myr (the Atlantic, the Deccan);
+- the core: a magnetic field while the heat is over 0.35 of Earth's today (Earth: yes);
+- the game marks today's plumes of 0.03 km^3 a year and more as hotspots on the plates map, and
+  `world.plates` holds the heat and the field. `plates-report` prints the interior and today's
+  plumes; the dev page draws the plumes.
+The plumes' crust and the provinces raised the land by about 90 m, so erosion went from 0.08 to
+0.1. Realism suite (100 worlds): Earth inside the range on 32 of 35 variables (33 after piece
+5). Land 27.6% (Earth 27.9), mean land height 743 m (727), land above 2,000 m 7.0% (7.0).
+Outside: west coasts too wet and too little dry-winter climate (as after piece 5), and land rain
+at 45 to 60 degrees too high again (Earth at the worlds' 2nd percentile; it was at the 3rd). All
+three are the climate's faults, for a climate session. 40,962 cells, seeds 42, 7 and 99, the
+last 200 Myr: land 29 to 35%, mean land height 520 to 1,240 m, surface above 2,000 m 0.3 to
+7.4%; 500 Myr takes about 25 s.
+Known faults, for later:
+- boundary volcanism is not tracked on its own (arcs only as thicker crust), and the provinces
+  do not change the climate yet (step 4);
+- the plumes' swells and the upwellings barely change the numbers; Africa-like high plateaus
+  need a continent to sit long over an upwelling;
+- the plates' mean speed sits at 4.4 to 4.6 cm a year today, a little below the 5 asked for,
+  because they turn towards their forces slowly; new ocean floor is still faster than Earth's.
 
 ## 3. Plates that move through deep time (XL, the backbone)
 

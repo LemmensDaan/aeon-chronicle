@@ -14,9 +14,13 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   settings and moons, 2026-12-04; Earth's settings give the same worlds as before); the tilt's
   polar tipping point (climate session, GEN_VERSION 14, 2026-12-04, under step 5).
   West-coast rain belts refitted on Earth (GEN_VERSION 15 and 16, 2026-12-04, under step 4).
-- Next: step 4 (climate for any era), in a climate session; the realism suite's three misses
-  are listed under step 4 (cold currents off the worlds' west coasts, maritime land at 45-60
-  degrees, weak monsoons). Known faults are listed under steps 2 and 5 and pieces 3 to 5.
+  Monsoons drawn by warm land across the sea (GEN_VERSION 17, 2026-12-04, under step 4); the
+  pressure tab shows January, July or the year.
+- Next: step 4 (climate for any era), in a climate session. The realism suite's three misses
+  are under step 4: the wet west coasts and the wet land at 45-60 degrees come from the worlds'
+  geography (small, maritime continents and so weaker cold currents), a question for a
+  tectonics session, not a climate rule; the dry-winter climates are still too rare (3.2% of
+  land, Earth 8.1%). Known faults are listed under steps 2 and 5 and pieces 3 to 5.
 - Later: steps 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
@@ -314,18 +318,34 @@ Still outside:
   mostly-ocean row gets an oceanic high. It left the coasts' summer pressure where it was (-0.021
   against Earth's +0.007): the low comes from the coastal land itself, warmer than the sea next
   to it, over the pressure's 10-degree smoothing; Earth's coasts read as highs because the cold
-  currents beside them are strong. So the lever is the worlds' cold currents;
+  currents beside them are strong. So the lever is the worlds' cold currents. Their weakness
+  comes from the geography, not from the current model, which has Earth's structure: a
+  smaller continent drives a weaker gyre. Decided (2026-12-04): not tuned in the climate code,
+  as that would break the fit on Earth; it moves with the continents (a tectonics session);
 - land rain at 45-60 degrees: worlds 958 mm (893 at 14), Earth 599, the model on Earth 590.
   The worlds' land at these latitudes is far more maritime than Earth's (Siberia, Canada) and
   the westerlies now reach it; a terrain question (continent sizes and positions) more than a
-  climate one;
+  climate one, left to a tectonics session;
 - too little dry-winter climate (Koppen Cw + Dw): worlds 2.5% (3.4 before), Earth 8.1%, the
   model on Earth 1.7%. The East Asian and Indian monsoons are too weak (Beijing BSk instead of
   Dwa, Mumbai 605 mm against 2137, Kolkata 435 against 1602). Counting the winter continent's
   cold high in full for rain brought Cw + Dw inside the range on 20 worlds but dried Chicago
   and Winnipeg into steppe. Needs: a stronger summer monsoon.
+  Done in part (GEN_VERSION 17, 2026-12-04): the July rain belt over India sat at 5-8 N because
+  each longitude's pull was measured towards the warmest ground of its whole strip, sea
+  included. Now it is pulled towards the warmest land (rows of at least 40% land, within 30
+  degrees of the equator) by 0.8 of the gap (`MON_K`) times the share of sea between the belt
+  and that land: an ocean in front of a hot continent feeds the monsoon far inland (India, West
+  Africa), while land reached over land draws little. Earth test, 5 seeds: rain r(log) 0.539 ->
+  0.621, within a factor 2 62.1 -> 63.8%, India 0.44 -> 0.84 of observed, Sahara 4.5 -> 4.1
+  times, West Africa 1.02; China still 0.53. A pull of 1.0 fit Earth a little better but dried
+  the worlds' 0-15 degrees. Realism suite, 100 worlds: 32 of 35 (same); Cw + Dw 2.5 -> 3.2%
+  (8.1), land rain 15-30 deg 575 -> 654 mm (646), Koppen B 31.8 -> 30.0% (30.3). Tilt sweep
+  (seed 42, 0 to 60 degrees): still smooth. What is left of this miss is East Asia's winter
+  monsoon (the Siberian high's dry northerlies) and China's summer rain.
 
-The map has a pressure tab (2026-12-04): the yearly mean sea-level pressure in hPa, with an
+The map has a pressure tab (2026-12-04), with a choice in its legend of January, July or the
+year (the mean of the two): the sea-level pressure in hPa, with an
 isobar every 4 hPa: the belts' own pressure by the wind table's degrees (`SLP_TAB` in
 js/planetgen.js: the rain belt's low, the subtropical highs, the subpolar lows, the polar highs)
 plus 1.6 hPa for each degree C of the season's heat high or low, the field that steers the

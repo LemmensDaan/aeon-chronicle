@@ -15,10 +15,13 @@ the coast. It takes 30–130 ms. From its monthly temperatures:
   heat transport is zero there, so the air rises and the trade winds of both sides meet (the
   "energy-flux equator", Bischoff & Schneider 2014). It follows the sun and swings further over
   the hemisphere with more land.
-- **Over each longitude** the belt is pulled a further 0.3 of the way towards the latitude where
-  that stretch of surface is warmest in the season (`WIND.LOCAL`). Summer continents draw the
-  monsoon rains: Africa, South America and Australia in January, India and the Sahel in July. The
-  belt stays within 25° of the equator.
+- **Over each longitude** the belt is pulled towards the warmest land of that stretch in the
+  season (within 30° of the equator; a row counts as land at 40% land). The pull is 0.8 of the
+  gap (`MON_K`), times the share of sea between the belt and that land: a warm continent with an
+  ocean in front of it draws the monsoon far inland (India, West Africa), while one reached over
+  land only draws little. Summer continents draw the monsoon rains: Africa, South America and
+  Australia in January, India and the Sahel in July. The belt stays within 25° of the equator
+  (GEN_VERSION 17).
 - **The Hadley cell** reaches about 30° from the rain belt on Earth. Its width grows with the
   equator-to-pole contrast to the 1/4 power and shrinks with (rotation × radius)^1/2 (Held 2000).
   A faster-spinning or larger planet gets narrower belts. The westerlies and the storms lie

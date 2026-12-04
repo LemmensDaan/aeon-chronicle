@@ -843,7 +843,7 @@ const LEGENDS = {
   elevation: ["Elevation", "0 m", "4,500 m +"],
   temperature: ["Yearly mean", "-30 °C", "32 °C +"],
   rainfall: ["Rain a year", "0 mm", "3,200 mm +"],
-  pressure: ["Sea-level pressure, yearly mean (isobars every 4 hPa)", "996 hPa", "1,030 hPa"],
+  pressure: ["Sea-level pressure (isobars every 4 hPa)", "996 hPa", "1,030 hPa"],
   currents: ["Sea", "colder", "warmer"],
 };
 function realmAt(rid) { const r = rid != null && shown().regions[rid]; return r && r.owner != null ? r.owner : null; }
@@ -941,8 +941,9 @@ function updateLegend() {
     return;
   }
   if (!spec || !ramp) { L.classList.add("hidden"); return; }
-  if (L._mode === mapMode) { L.classList.remove("hidden"); return; }
-  L._mode = mapMode;
+  const lkey = mapMode === "pressure" ? "pressure|" + (AEON.pressureSeason || "year") : mapMode;
+  if (L._mode === lkey) { L.classList.remove("hidden"); return; }
+  L._mode = lkey;
   L.textContent = "";
   L.appendChild(el("b", { text: spec[0] }));
   const bar = el("span", { class: "ae-legend-ramp" });
@@ -955,6 +956,14 @@ function updateLegend() {
     const K = AEON.currentColors, line = function (k, t) { const i = el("i", { class: "ae-legend-chip" }); i.style.background = K[k]; L.appendChild(i); L.appendChild(el("span", { text: t })); };
     L.appendChild(el("b", { text: "Currents" }));
     line("warm", "warm"); line("cold", "cold"); line("up", "upwelling");
+  }
+  /* the pressure mode: January's, July's or the yearly mean */
+  if (mapMode === "pressure") {
+    const cur = AEON.pressureSeason || "year";
+    for (const [k, t, tip] of [["year", "Year", "The yearly mean of January and July"], ["jan", "Jan", "January: the northern winter"], ["jul", "Jul", "July: the northern summer"]]) {
+      L.appendChild(el("span", { class: "ae-legend-pick" + (k === cur ? " on" : ""), text: t, title: tip,
+        onclick: function () { AEON.pressureSeason = k; drawMap(); } }));
+    }
   }
   L.classList.remove("hidden");
 }

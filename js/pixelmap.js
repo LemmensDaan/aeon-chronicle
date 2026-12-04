@@ -1277,7 +1277,7 @@ function drawFlow(ctx, c, v, X0, L, COLS) {
 /* sea: { season, key } for the seasons on the ground (seasons.js), in the realm modes only */
 function compose(c, w, mode, roads, contest, focus, provOf, sea) {
   const seasonal = sea && AEON.seasons && (mode === "political" || mode === "diplomacy");
-  const key = mode + "|" + (w.stateKey || w.year) + "|" + (w.ownerLog ? w.ownerLog.length : 0) + "|" + (roads ? 1 : 0) + "|" + (mode === "diplomacy" ? focus : "") + "|" + (provOf || "") + "|" + (seasonal ? sea.key : "");
+  const key = mode + "|" + (w.stateKey || w.year) + "|" + (w.ownerLog ? w.ownerLog.length : 0) + "|" + (roads ? 1 : 0) + "|" + (mode === "diplomacy" ? focus : "") + "|" + (provOf || "") + "|" + (seasonal ? sea.key : "") + "|" + (mode === "pressure" ? AEON.pressureSeason || "year" : "");
   if (c.key === key && !contest) return c.frame;
   c.key = contest ? null : key;
   const VW = c.VW, VH = c.VH, R = w.regions, land = c.land, cellOf = c.cellOf;
@@ -1454,19 +1454,26 @@ function compose(c, w, mode, roads, contest, focus, provOf, sea) {
     inkCoast();
   }
 
-  /* pressure: the yearly mean sea-level pressure (planetgen.js, the mean of January's and July's),
-     the land a little lighter, with an isobar every 4 hPa */
+  /* pressure: the sea-level pressure (planetgen.js) in January, in July or as the yearly mean of
+     the two (AEON.pressureSeason: "jan", "jul" or "year", picked in the legend), the land a little
+     lighter, with an isobar every 4 hPa */
   if (mode === "pressure") {
     const pl = w.square ? w.planet : null, g = (pl || w)._gen, ramp = RAMPS.pressure.map(rgb);
     if (g && g.slpJan) {
-      if (!c.slp) {
-        const m = new Float32Array(g.slpJan.length);
-        for (let k = 0; k < m.length; k++) m[k] = (g.slpJan[k] + g.slpJul[k]) / 2;
-        c.slp = genSample(w, m);
+      const ps = AEON.pressureSeason === "jan" || AEON.pressureSeason === "jul" ? AEON.pressureSeason : "year";
+      if (!c.slp) c.slp = {};
+      if (!c.slp[ps]) {
+        let m = ps === "jan" ? g.slpJan : g.slpJul;
+        if (ps === "year") {
+          m = new Float32Array(g.slpJan.length);
+          for (let k = 0; k < m.length; k++) m[k] = (g.slpJan[k] + g.slpJul[k]) / 2;
+        }
+        c.slp[ps] = genSample(w, m);
       }
+      const slp = c.slp[ps];
       const PV = new Float32Array(VW * VH);
       for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) {
-        const i = y * VW + x, h = pixelVal(c.slp, x, y, null); PV[i] = h;
+        const i = y * VW + x, h = pixelVal(slp, x, y, null); PV[i] = h;
         const col = rampAt(ramp, PRES_STOPS, h, x, y);
         setPx(i, land[i] ? col : [col[0] * 0.85, col[1] * 0.85, col[2] * 0.85], land[i] ? 0.9 : 1);
       }

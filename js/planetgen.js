@@ -771,8 +771,11 @@ function generate(world, pack, rng) {
      OROG_K: the rain-out from air forced up a slope, scaled by how readily the air rains there
      (OROG_A + OROG_B x the rain table, at most 1): under the subtropical highs' sinking air a
      mountain wrings out little (the Atacama's and the Namib's slopes). Refitted on Earth's map,
-     GEN_VERSION 15; the cold of high ground already makes the air drop its excess water */
-  const FRONT_K = 2.1, OROG_K = 1.2, OROG_A = 0.3, OROG_B = 1;
+     GEN_VERSION 15; the cold of high ground already makes the air drop its excess water.
+     MON_K: how far the tropical rain belt is pulled from its zonal latitude towards the warmest
+     land of each longitude, times the share of sea between them (MON_BASE where there is none);
+     MON_LAND: the share of land that makes a row of a strip count as land (GEN_VERSION 17) */
+  const FRONT_K = 2.1, OROG_K = 1.2, OROG_A = 0.3, OROG_B = 1, MON_K = 0.8, MON_BASE = 0, MON_LAND = 0.4;
   const circ = (function () {
     const S = 3, Wc = Math.ceil(W / S), Nc = Wc * H, oc = new Uint8Array(Nc), mc = new Float32Array(Nc);
     for (let y = 0; y < H; y++) for (let xc = 0; xc < Wc; xc++) {
@@ -805,17 +808,37 @@ function generate(world, pack, rng) {
     /* the rain belt over each longitude: the zonal one, pulled towards the latitude where that
        stretch of the planet's surface is warmest in the season (the summer continents' heat draws
        the monsoon rains towards it: over Africa, South America and Australia in January, over
-       India and the Sahel in July). The pull is WIND.LOCAL of the gap, smoothed along the
-       longitudes, and the belt stays within 25 degrees of the equator */
+       India and the Sahel in July). The pull is MON_K of the gap from the zonal belt, times the
+       share of sea in between (GEN_VERSION 17), smoothed along the longitudes, and the belt
+       stays within 25 degrees of the equator */
     const local = function (m, itcz) {
-      const out = new Float32Array(W), gm = ground(m);
+      const out = new Float32Array(W);
       const warmRow = (val) => { let b = -1, bv = -1e9; for (let y = 0; y < H; y++) { const lat = DEGL[y * W]; if (Math.abs(lat) <= 30 && val(y) > bv) { bv = val(y); b = y; } } return DEGL[b * W]; };
-      const zon = warmRow((y) => gm[y + (R - H) / 2]);
       const col = new Float32Array(Wc);
-      for (let xc = 0; xc < Wc; xc++) col[xc] = warmRow((y) => { let s = 0; for (let k = -2; k <= 2; k++) s += e.months[m * Nc + y * Wc + ((xc + k + Wc) % Wc)]; return s; });
-      for (let x = 0; x < W; x++) { const f = x / S, x0 = Math.floor(f) % Wc, x1 = (x0 + 1) % Wc; out[x] = lerp(col[x0], col[x1], f - Math.floor(f)); }
+      /* the heat low lies over the land: where a row of the strip is MON_LAND land or more, its
+         land's temperature counts, else the whole row's (the warm sea alone keeps the belt near
+         the equator, as over the open oceans) */
+      for (let xc = 0; xc < Wc; xc++) col[xc] = warmRow((y) => {
+        let s = 0, sl = 0, nl = 0;
+        for (let k = -2; k <= 2; k++) { const c = y * Wc + ((xc + k + Wc) % Wc), t = e.months[m * Nc + c]; s += t; if (!oc[c]) { sl += t; nl++; } }
+        return nl >= MON_LAND * 5 ? sl / nl : s / 5;
+      });
+      /* the monsoon reaches the heat low only across a sea: the share of sea in the strip between
+         the zonal belt and the warmest row (India's Arabian Sea and Bay of Bengal; the Sahel's
+         land keeps the Sahara's heat low dry) sets how far the belt is pulled */
+      const pull = new Float32Array(Wc);
+      for (let xc = 0; xc < Wc; xc++) {
+        let ns = 0, n = 0;
+        const a = Math.min(itcz, col[xc]), b = Math.max(itcz, col[xc]);
+        for (let y = 0; y < H; y++) { const lat = DEGL[y * W]; if (lat < a || lat > b) continue; for (let k = -2; k <= 2; k++) { n++; if (oc[y * Wc + ((xc + k + Wc) % Wc)]) ns++; } }
+        pull[xc] = MON_K * (MON_BASE + (1 - MON_BASE) * (n ? ns / n : 1));
+      }
+      for (let x = 0; x < W; x++) {
+        const f = x / S, x0 = Math.floor(f) % Wc, x1 = (x0 + 1) % Wc;
+        out[x] = itcz + lerp(pull[x0] * (col[x0] - itcz), pull[x1] * (col[x1] - itcz), f - Math.floor(f));
+      }
       const sm = blurWrap(out, W, 1, 4, new Float32Array([1]));
-      for (let x = 0; x < W; x++) out[x] = clamp(itcz + WIND.LOCAL * (sm[x] - zon), -25, 25);
+      for (let x = 0; x < W; x++) out[x] = clamp(sm[x], -25, 25);
       return out;
     };
     const make = function (m, belt) {
@@ -1913,9 +1936,8 @@ const EBM = {
 /* the wind belts on Earth, for scaling another planet's (docs/WINDS.md): the Hadley cell's reach
    from the tropical rain belt (degrees); the heat budget's equator-to-pole contrast of the air and
    30-60 degree contrast of the ground on Earth's map (deg C); the westerlies' strength on Earth
-   against the wind table (refitted on Earth's map once the sea could freeze, GEN_VERSION 11); the
-   rain belt's pull towards each longitude's summer heat */
-const WIND = { HADLEY: 30, DELTA_E: 23.5, GRAD_E: 21.1, WEST: 1.43, LOCAL: 0.3 };
+   against the wind table (refitted on Earth's map once the sea could freeze, GEN_VERSION 11) */
+const WIND = { HADLEY: 30, DELTA_E: 23.5, GRAD_E: 21.1, WEST: 1.43 };
 function energyBalance(o) {
   const P = EBM, W = o.W, H = o.H, N = o.N, YEAR = 365.25 * 86400, dt = YEAR / P.STEPS;
   const dLat = 150 / H, EXT = 9, R = H + 2 * EXT;
@@ -2224,8 +2246,10 @@ AEON.planetgen = { generate: generate, region: region };
    faster. 15: the polar front at a fixed latitude (2.1 Hadley widths) in every season, so the
    winter storms reach 55-65 degrees; rain from air forced up a slope weaker (1.2 for 2) and
    small under the subtropical highs. 16: a warm current's boost to the rain fades from 25 to 40
-   degrees in summer too, as it already did in winter. */
-AEON.GEN_VERSION = 16;
+   degrees in summer too, as it already did in winter. 17: the monsoons: the rain belt is pulled
+   towards each longitude's warmest land, as far as the sea between lets moist air reach it
+   (India and Mexico wetter, the Sahara a little drier). */
+AEON.GEN_VERSION = 17;
 AEON.regiongen = region;
 
 })();

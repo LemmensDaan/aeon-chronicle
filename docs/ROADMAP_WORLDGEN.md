@@ -13,7 +13,7 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   step 2 (the interior: heat, plumes, provinces, GEN_VERSION 13, 2026-12-03); step 5 (planet
   settings and moons, 2026-12-04; Earth's settings give the same worlds as before); the tilt's
   polar tipping point (climate session, GEN_VERSION 14, 2026-12-04, under step 5).
-  West-coast rain belts refitted on Earth (GEN_VERSION 15, 2026-12-04, under step 4).
+  West-coast rain belts refitted on Earth (GEN_VERSION 15 and 16, 2026-12-04, under step 4).
 - Next: step 4 (climate for any era), in a climate session; the realism suite's three misses
   are listed under step 4 (cold currents off the worlds' west coasts, maritime land at 45-60
   degrees, weak monsoons). Known faults are listed under steps 2 and 5 and pieces 3 to 5.
@@ -289,19 +289,32 @@ for BSh. Tried and dropped: a Hadley edge anchored in latitude (worse rain seaso
 monsoons), a poleward rain table and a weaker westerly rain-out (dried the interiors: Chicago
 steppe), no rain from heat lows under the sinking air (no effect).
 
-Realism suite, 100 worlds, GEN_VERSION 14 -> 15: still 32 of 35, but most rain variables now
-sit near Earth's (land rain mean 887 -> 813 mm, Earth 794; 15-30 degrees 724 -> 576, Earth
-646; 30-45 degrees 693 -> 528, Earth 542; Koppen B, C and Cs at Earth's percentiles 45 to 56).
+**Warm currents and summer rain (GEN_VERSION 16, 2026-12-04).** A warm current's boost to the
+rain-out now fades from 25 to 40 degrees in summer too (it did in winter since GEN_VERSION 14):
+poleward of that the sea is colder than the summer land, so air off a warm current gains little
+instability. Earth test (5 seeds, against 15): rain within a factor 2 61.6 -> 62.1%, too wet
+18.4 -> 17.1%, r 0.596 -> 0.603; London 1353 -> 1160 mm (662); Earth's west coasts 1062 ->
+1012 mm (895), land rain 45-60 N 582 -> 563 mm on seed 1 (590).
+
+Realism suite, 100 worlds, GEN_VERSION 14 -> 16: still 32 of 35, but most rain variables now
+sit near Earth's (land rain mean 887 -> 799 mm, Earth 794; 15-30 degrees 724 -> 575, Earth
+646; 30-45 degrees 693 -> 525, Earth 542; Koppen B, C and Cs at Earth's percentiles 44 to 57).
 Still outside:
-- west coasts at 35-60 degrees: worlds 1736 mm (1834 before), Earth 895, the model on Earth
-  1062. The rest is the worlds' geography, not the rain: their west coasts are higher (mean
-  height 500 to 850 m against Earth's 560, from coastal ranges) and have no cold currents (the
-  rain-out's stability factor there is about 1.0, Earth's 0.85). Next: check why the worlds'
-  oceans form no cold eastern-boundary currents off 35-60 degrees (oceanCurrents, upwelling);
-- land rain at 45-60 degrees: worlds 1018 mm (893 before), Earth 599, the model on Earth now
-  614. The worlds' land at these latitudes is far more maritime than Earth's (Siberia, Canada),
-  and the westerlies now reach it; a terrain question (continent sizes and positions) more than
-  a climate one;
+- west coasts at 35-60 degrees: worlds 1645 mm (1834 at 14), Earth 895, the model on Earth
+  1012. On low coasts too the worlds get about 1.5 times Earth's rain (1104 against 687 mm with
+  no ridge over 300 m), so it is not the coastal ranges. The worlds' currents have Earth's
+  structure (cold and equatorward off west coasts at 30-50 degrees, warm and poleward at 50-60),
+  but their cold water is about 1 C weaker (-0.9 C at 40-50 degrees against Earth's -2.3) and
+  their warm water at 50-60 stronger (+3.2 against +1.9). Their summers add most of the gap
+  (1.9 times Earth's coast rain in July, 1.4 in January): their coasts are weak heat lows where
+  Earth's lie under the oceanic highs' eastern flanks, their summer westerlies are stronger and
+  their coastal summers cooler. All of this comes from the worlds' smaller, more maritime
+  continents rather than from a rule of the rain; a fix would be in how pressure is worked out
+  (each row against its own mean, so a mostly-ocean row has no oceanic high);
+- land rain at 45-60 degrees: worlds 958 mm (893 at 14), Earth 599, the model on Earth 590.
+  The worlds' land at these latitudes is far more maritime than Earth's (Siberia, Canada) and
+  the westerlies now reach it; a terrain question (continent sizes and positions) more than a
+  climate one;
 - too little dry-winter climate (Koppen Cw + Dw): worlds 2.5% (3.4 before), Earth 8.1%, the
   model on Earth 1.7%. The East Asian and Indian monsoons are too weak (Beijing BSk instead of
   Dwa, Mumbai 605 mm against 2137, Kolkata 435 against 1602). Counting the winter continent's

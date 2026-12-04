@@ -1142,10 +1142,12 @@ function generate(world, pack, rng) {
       if (sgn * DEGL[i] < 0) {
         const dg = Math.abs(DEGL[i]), wb = clamp((dg - 28) / 10, 0, 1) * clamp((70 - dg) / 10, 0, 1);
         stab = lerp(stab, Math.max(1, stab), 0.5 * wb);
-        /* air off warm water that reaches a winter continent colder than itself is cooled from
-           below and grows stable: the warm water's boost fades from 25 to 40 degrees */
-        if (stab > 1) stab = 1 + (stab - 1) * (1 - clamp((dg - 25) / 15, 0, 1));
       }
+      /* a warm current makes the air rain readily where the water is warm in itself (the Gulf
+         Stream, the Kuroshio, the Agulhas). Poleward of 25 to 40 degrees the sea is colder than
+         the summer land and warmer than the winter land: air off a warm current there is either
+         warmed little more by the land or cooled from below and stable, so the boost fades */
+      if (stab > 1) stab = 1 + (stab - 1) * (1 - clamp((Math.abs(DEGL[i]) - 25) / 15, 0, 1));
       FRAC[i] = clamp((0.045 * rFs[i] + rise * OROG_K * clamp(OROG_A + OROG_B * rFs[i], 0, 1)) * stab, 0, 0.8);
     }
     let q1 = new Float32Array(N), q2 = new Float32Array(N);
@@ -2211,8 +2213,9 @@ AEON.planetgen = { generate: generate, region: region };
    in the polar climate at 28 degrees); warm sea air over a winter continent no longer rains out
    faster. 15: the polar front at a fixed latitude (2.1 Hadley widths) in every season, so the
    winter storms reach 55-65 degrees; rain from air forced up a slope weaker (1.2 for 2) and
-   small under the subtropical highs. */
-AEON.GEN_VERSION = 15;
+   small under the subtropical highs. 16: a warm current's boost to the rain fades from 25 to 40
+   degrees in summer too, as it already did in winter. */
+AEON.GEN_VERSION = 16;
 AEON.regiongen = region;
 
 })();

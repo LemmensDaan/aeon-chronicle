@@ -160,6 +160,10 @@ function quantile(arr, q) {
 function generate(world, pack, rng) {
   const W = world.width, H = world.height, N = W * H;
   const t0 = Date.now();
+  /* the planet's settings (step 5, js/tectonics.js planetSettings): tilt, day, sea, size and moon,
+     as the player set them (world.settings) and filled in from Earth's and the seed */
+  const PS = AEON.tectonics ? AEON.tectonics.planetSettings(world.seed, world.settings)
+    : { tilt: null, tiltSet: false, day: 24, sea: 1, size: 1, moon: 1 };
 
   /* ----- grid topology (wraps in x) ----- */
   const wx = (x) => ((x % W) + W) % W;
@@ -517,7 +521,8 @@ function generate(world, pack, rng) {
 
   function plateTerrain() {
     const HX = AEON.hexsphere, TK = AEON.tectonics, B = TK.B, pin = AEON.planetgen && AEON.planetgen.platesIn;
-    const fr = pin && pin.seed === String(world.seed) ? pin : TK.lastFrame(TK.run(String(world.seed), { f: HX.PREVIEW }));
+    const key = TK.planetKey(PS);
+    const fr = pin && pin.seed === String(world.seed) && (pin.key || "") === key ? pin : TK.lastFrame(TK.run(String(world.seed), Object.assign({ f: HX.PREVIEW }, TK.planetOpts(PS))));
     const g = HX.build(fr.f), S = HX.sampler(g, W, H, HX.MAP_LAT), SC = S.cells;
     /* heights blend the three hex cells round a map cell; plates and crust take the nearest */
     const hm = HX.toMap(S, fr.elev, "linear"), crust = HX.toMap(S, fr.crust, "linear");
@@ -545,8 +550,8 @@ function generate(world, pack, rng) {
       const x = unitOf(p.seed), w = [fr.w[3 * p.slot], fr.w[3 * p.slot + 1], fr.w[3 * p.slot + 2]];
       const v = [w[1] * x[2] - w[2] * x[1], w[2] * x[0] - w[0] * x[2], w[0] * x[1] - w[1] * x[0]];
       const lat = Math.asin(x[2]), lon = Math.atan2(x[1], x[0]);
-      const ve = (-Math.sin(lon) * v[0] + Math.cos(lon) * v[1]) / TK.CM_YR;
-      const vn = (-Math.sin(lat) * Math.cos(lon) * v[0] - Math.sin(lat) * Math.sin(lon) * v[1] + Math.cos(lat) * v[2]) / TK.CM_YR;
+      const ve = (-Math.sin(lon) * v[0] + Math.cos(lon) * v[1]) / fr.cm;
+      const vn = (-Math.sin(lat) * Math.cos(lon) * v[0] - Math.sin(lat) * Math.sin(lon) * v[1] + Math.cos(lat) * v[2]) / fr.cm;
       p.vx = ve / 7; p.vy = -vn / 7;
       if (p.no) p.density = clamp(p.ageSum / p.no / 150, 0, 1);
       p.continental = p.nc / p.area > 0.2;
@@ -595,7 +600,7 @@ function generate(world, pack, rng) {
       if (y >= 0 && y < H) hotspots.push({ x: (x + W) % W, y: y });
     }
     world.seaRise = 0;
-    world.plates = { f: fr.f, cells: g.N, sea: Math.round(fr.sea), heat: fr.stats ? fr.stats.heat : 1, field: fr.field !== false };
+    world.plates = { f: fr.f, cells: g.N, sea: Math.round(fr.sea), heat: fr.stats ? fr.stats.heat : 1, field: fr.field !== false, gravity: fr.gravity, tide: fr.tide };
     return { plateOf: plateOf, plates: plates, cont: cont, uplift: uplift, upliftM: upliftM, stress: stress, srcAmp: srcAmp,
       hotspots: hotspots, geoBase: geoBase, suture: suture, plateau: plateau, hm: hm };
   }
@@ -724,11 +729,12 @@ function generate(world, pack, rng) {
 
   /* ================================================== 5. climate ======= */
   const CT = 1 / 55.6;                       /* one degree C in T units (deg C = -22.4 + 55.6 T) */
-  /* the planet's axial tilt: Earth's 23.4 degrees, give or take 1.5 (its own stream of draws, so
-     the rest of the world stays as it was). Day length and size are Earth's for now; later they
-     come from the planet's settings (docs/ROADMAP_WORLDGEN.md). A test may set tiltIn. */
-  const tilt = (AEON.planetgen && AEON.planetgen.tiltIn) || Math.round(AEON.RNG(world.seed + ":orbit").range(21.9, 24.9) * 100) / 100;
-  world.planet = { tilt: tilt, dayHours: 24, radiusKm: 6371 };
+  /* the planet's axial tilt, day and size, from its settings (PS above): with no tilt set and a
+     large moon, Earth's 23.4 degrees give or take 1.5 (its own stream of draws, so the rest of the
+     world stays as it was). A test may set tiltIn. */
+  const tilt = (AEON.planetgen && AEON.planetgen.tiltIn) || PS.tilt;
+  world.planet = { tilt: tilt, dayHours: PS.day, radiusKm: Math.round(6371 * PS.size), sea: PS.sea, size: PS.size, moon: PS.moon,
+    tiltSet: !!PS.tiltSet, key: AEON.tectonics ? AEON.tectonics.planetKey(PS) : "" };
   /* 0 below a, rising to 1 at b, 1 to c, falling to 0 at d */
   const band = (v, a, b, c, d) => (v <= a || v >= d ? 0 : v < b ? (v - a) / (b - a) : v <= c ? 1 : (d - v) / (d - c));
   const sinLat = new Float32Array(N), DEGL = new Float32Array(N);

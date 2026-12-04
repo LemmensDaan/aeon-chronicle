@@ -10,10 +10,11 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
 - Done: step 1 (Earth climate test); step 3 piece 1 (hex sphere grid); step 3 piece 2 (plates
   that move); step 3 piece 3 (collisions and rifts, 2026-11-30); step 3 piece 4 (heights from
   physics, 2026-12-02); step 3 piece 5 (the game uses the plates, GEN_VERSION 12, 2026-12-03);
-  step 2 (the interior: heat, plumes, provinces, GEN_VERSION 13, 2026-12-03).
-- Next: step 5 (planet settings and moons). Known faults are listed under step 2 and pieces 3
-  to 5.
-- Later: steps 4, 6 and 7.
+  step 2 (the interior: heat, plumes, provinces, GEN_VERSION 13, 2026-12-03); step 5 (planet
+  settings and moons, 2026-12-04; Earth's settings give the same worlds as before).
+- Next: step 4 (climate for any era), in a climate session; it can also take the climate faults
+  listed under step 2 and step 5. Known faults are listed under steps 2 and 5 and pieces 3 to 5.
+- Later: steps 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
 
@@ -24,7 +25,8 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   seed always gives the same planet and the same history.
 - **Users set causes, not results.** At the start the user picks the seed, tilt, day length,
   sea volume, moon size and planet size (capped, about 0.5 to 1.5 Earth). These can't change
-  afterwards. Winds, coasts and climate come out of the physics; nobody paints them.
+  afterwards. Tilt and day length are today's values, because the map shows today; the
+  timeline works out how they were in the past. Winds, coasts and climate come out of the physics; nobody paints them.
 - **Measured.** Every change is checked with the realism harnesses (`tools/worldgen-report.js`,
   and the real-Earth climate test) before and after.
 
@@ -271,6 +273,41 @@ moved. Later: ice ages from the era's continents and orbit.
   grid. Capped for physics and cost.
 - Moons: a large one keeps the tilt steady; without one the tilt drifts and the seasons swing.
   Tides shape coasts and slowly lengthen the day over the timeline.
+
+**Done 2026-12-04** (`planetSettings` and `orbitAt` in `js/tectonics.js`; the setup screen in
+`js/ui.js`). Earth's settings give exactly the same worlds as before, so GEN_VERSION stays 13.
+- the setup screen has five fields under the seed: tilt (degrees today; empty: from the seed),
+  day (hours today), sea (volume per km^2, times Earth's), size (radius, times Earth's) and moon
+  (mass, times our Moon's). Empty means Earth's. Limits: tilt 0 to 60, day 10 to 72, sea 0.3 to
+  2, size 0.5 to 1.5, moon 0 to 2. Settings that differ from Earth's go into the link
+  (`&planet=d12,sr0.7,m0`), the header (with the results in its tooltip) and the key under
+  which watched chapters are kept. The dev page and both reports take them too
+  (`--set` in plates-report, `--planet` in realism-suite);
+- tilt: with no tilt set, a moon of 0.4 times ours or more gives Earth's 23.4 give or take 1.5
+  degrees (as before); a smaller moon gives any tilt from 0 to 60. Over the timeline a large
+  moon holds the tilt within about a degree; without one it wanders by up to about 30 degrees
+  (three slow waves from the seed; Laskar et al. 1993). The climate uses today's tilt;
+- day: the climate's wind belts already followed the day length (narrower belts on a fast
+  spin: a 12 h day gives Hadley cells of 21 degrees, 48 h gives 40). Over the timeline the
+  tides lengthen the day by 1.75 hours in 500 Myr with our Moon (21.9 h at -620 Myr in the
+  record), by the square of the moon's mass, plus a fifth of that from the sun's tides;
+- sea: the sea's volume per km^2 of surface. 10 worlds each: sea 0.6 gives 31.5% land, Earth's
+  28%, 1.5 gives 19% (land wears down to a lower sea, so less sea adds less land than more sea
+  takes away);
+- size: the radius sets the km between cells (the grid keeps its 10,242 or 40,962 cells), the
+  gravity (in proportion to the radius at Earth's density, so mountains can stand higher on a
+  small planet) and the cooling (step 2's heat). A small planet is cold inside: size 0.7 has
+  0.62 of Earth's heat, plates at 1.8 cm a year and almost no land over 2,000 m (0.3%); size
+  0.5 has no magnetic field. Size 1.3: plates faster, land 31% and 12.5% of it over 2,000 m.
+  The climate's wind belts already followed the radius;
+- moon: the tilt's steadiness, the tidal brake on the day, and the tidal range (the Moon's tide
+  plus the sun's, 0.46 of it; `world.plates.tide`).
+Known faults, for later:
+- the tides do not shape the coasts yet (tidal flats, estuaries): the range is only computed;
+- the climate has a tipping point in the tilt: on seed 42 the polar air goes from -18 C at 27
+  degrees to -7 C at 28 (the sea ice goes all at once). A climate session should check the
+  energy balance's sea ice against obliquity studies;
+- only today's tilt and day reach the climate; the past ones wait for step 4.
 
 ## 6. A zoomable world (L-XL)
 

@@ -4,6 +4,7 @@
      node tools/plates-report.js --seeds 7,42,99    several seeds
      node tools/plates-report.js --f 32             10,242 cells, quicker
      node tools/plates-report.js --no-png           numbers only
+     node tools/plates-report.js --set '{"size":0.7,"moon":0}'   other planets (step 5: size, sea, moon, tilt, day)
 
    Prints the numbers every 50 Myr and Earth's for comparison, and writes
    tools/out/plates-<seed>.png: the planet every 100 Myr (rows) as plates, ocean floor age,
@@ -84,18 +85,19 @@ for (const seed of SEEDS) {
   console.log("         highest: " + EARTH.top);
 
   /* the interior (step 2): heat, plumes and large igneous provinces, and today's plumes with the
-     height of the ground over them */
-  console.log("\n  interior:   Myr   heat  speed  plumes  provinces  province rifts (in the 50 Myr before)");
+     height of the ground over them; the orbit (step 5): the tilt and the day */
+  console.log("\n  interior:   Myr   heat  speed  plumes  provinces  province rifts (in the 50 Myr before)  tilt deg  day h");
   const iv = { provinces: 0, lipRifts: 0 };
   for (const sn of sim.snaps) {
     const st = sn.stats;
     for (const k in iv) iv[k] += st[k] || 0;
     if (Math.round(st.t) % 50 !== 0) continue;
-    console.log("           " + pad(Math.round(st.t), 6) + pad(st.heat.toFixed(2), 7) + pad(r1(st.speed), 7) + pad(st.plumes, 8) + pad(iv.provinces, 11) + pad(iv.lipRifts, 16));
+    console.log("           " + pad(Math.round(st.t), 6) + pad(st.heat.toFixed(2), 7) + pad(r1(st.speed), 7) + pad(st.plumes, 8) + pad(iv.provinces, 11) + pad(iv.lipRifts, 16) + pad(st.tilt.toFixed(1), 38) + pad(st.day.toFixed(1), 7));
     for (const k in iv) iv[k] = 0;
   }
   const last = sim.snaps[sim.snaps.length - 1];
-  console.log("  Earth: about 15 to 20 strong plumes; a province every 20 to 30 Myr. Magnetic field: " + (last.stats.field ? "yes" : "no"));
+  console.log("  Earth: about 15 to 20 strong plumes; a province every 20 to 30 Myr; a day of 21.9 h 620 Myr ago. Magnetic field: " + (last.stats.field ? "yes" : "no"));
+  console.log("  planet: radius " + Math.round(sim.R) + " km, gravity " + sim.o.gravity + ", sea " + sim.o.sea + ", moon " + sim.o.moon + ", tides " + sim.orbit.tide.toFixed(2) + " x Earth's");
   console.log("  today's plumes:  lat    lon  km3/yr  age Myr  over      height m");
   for (const p of last.plumes.slice().sort((a, b) => b.flux - a.flux)) {
     const c = HX.nearest(sim.g, p.x, p.y, p.z, 0);

@@ -43,6 +43,9 @@ AEON.createWorld = function (opts) {
   const rng = AEON.RNG(seed);
 
   const world = newWorld(pack, seed, rng, opts.width || 150, opts.height || 95);
+  /* the planet's settings from the setup screen (tilt, day, sea, size, moon; js/tectonics.js
+     planetSettings): null for Earth's */
+  world.settings = opts.planet || null;
 
   if (!AEON.worldgen || !AEON.worldgen.generate) throw new Error("worldgen missing");
   AEON.worldgen.generate(world, pack, rng);

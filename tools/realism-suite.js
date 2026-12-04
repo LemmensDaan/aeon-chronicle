@@ -9,6 +9,7 @@
      node tools/realism-suite.js                     100 seeds from 20001
      node tools/realism-suite.js --n 30 --from 1     30 seeds from 1
      node tools/realism-suite.js --set '{"tSea":36}' other settings for the plates (tectonics.js)
+     node tools/realism-suite.js --planet '{"size":0.7}'  another planet (step 5: tilt, day, sea, size, moon)
 
    Output in tools/out/suite/ (gitignored): summary.txt, metrics.json and report.html (a bell
    curve per variable: the worlds' histogram, a normal curve with their mean and spread, and
@@ -38,6 +39,8 @@ function loadEngine() {
 const AEON = loadEngine();
 /* --set '{"erode":0.1}': other settings for the deep-time plates (js/tectonics.js DEFAULTS) */
 if (opt("--set") && AEON.tectonics) Object.assign(AEON.tectonics.DEFAULTS, JSON.parse(opt("--set")));
+/* --planet '{"moon":0}': the planet's settings, as the setup screen gives them (tectonics.planetSettings) */
+const PLANET = opt("--planet") ? JSON.parse(opt("--planet")) : null;
 const EARTH = JSON.parse(fs.readFileSync(path.join(__dirname, "earth", "earth-150x95.json"), "utf8"));
 const W = 150, H = 95, N = W * H;
 const LAT = new Float32Array(N), AREA = new Float64Array(N);
@@ -187,7 +190,7 @@ const modelEarth = (function () {
 const worlds = [];
 const t0 = Date.now();
 for (let s = FROM; s < FROM + NSEEDS; s++) {
-  const w = AEON.createWorld({ packId: "historical", seed: s }), g = w._gen, R = w.regions;
+  const w = AEON.createWorld({ packId: "historical", seed: s, planet: PLANET }), g = w._gen, R = w.regions;
   const P = {
     land: (i) => g.E[i] > 0.5, hm: (i) => g.Hm[i], clim: (i) => !R[i].lake && R[i].climate != null,
     tC: (i) => R[i].tempC, range: (i) => R[i].warmC - R[i].coldC, mm: (i) => R[i].rainMm, ps: (i) => R[i].summerRain, k: (i) => R[i].climate,

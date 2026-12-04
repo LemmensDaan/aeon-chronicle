@@ -15,6 +15,7 @@
   input, select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
   button { cursor: pointer; } button:disabled { opacity: 0.5; cursor: default; }
   #seed { width: 90px; }
+  #planet { width: 170px; }
   #time { flex: 1; min-width: 200px; accent-color: var(--accent); }
   #tlabel { font-variant-numeric: tabular-nums; min-width: 80px; text-align: right; }
   canvas { width: 100%; max-width: 1440px; image-rendering: pixelated; background: #000; border: 1px solid var(--line); display: block; }
@@ -27,10 +28,11 @@
 </head>
 <body>
 <h1>Deep-time plates</h1>
-<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, pieces 2 to 5, and step 2). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Continents that collide join; plates split along rifts; old ocean floor breaks away and starts to sink. Heights come from the crust's thickness: it thickens where plates close, thins at rifts, wears down above the sea and spreads where it stands too high; the sea fills the hollows to Earth's volume. The interior (step 2) sets the plates' speed from its heat, and plumes (rings, sized by their output) leave chains of volcanic islands and seamounts, lift swells and now and then pour out a large igneous province. The game's map is the last frame of this run, on the 10,242-cell grid.</p>
+<p class="note">Development view of <code>js/tectonics.js</code> (roadmap step 3, pieces 2 to 5, and steps 2 and 5). Plates turn about Euler poles, ridges make new ocean floor, older floor sinks at trenches. Continents that collide join; plates split along rifts; old ocean floor breaks away and starts to sink. Heights come from the crust's thickness: it thickens where plates close, thins at rifts, wears down above the sea and spreads where it stands too high; the sea fills the hollows to Earth's volume. The interior (step 2) sets the plates' speed from its heat, and plumes (rings, sized by their output) leave chains of volcanic islands and seamounts, lift swells and now and then pour out a large igneous province. The planet's settings (step 5) take the game's short form, e.g. <code>sr0.7,m0</code> (size 0.7, no moon) or <code>t30,d12,s1.3</code> (tilt, day, sea). The game's map is the last frame of this run, on the 10,242-cell grid.</p>
 
 <div class="bar">
   <label>Seed <input id="seed" value="42"></label>
+  <label title="t tilt, d day hours, s sea, sr size, m moon; empty: Earth's">Planet <input id="planet" placeholder="Earth's, e.g. sr0.7,m0"></label>
   <label>Cells <select id="cells"><option value="32">10,242</option><option value="64" selected>40,962</option></select></label>
   <button id="run">Run</button>
   <span id="progress"></span>
@@ -91,6 +93,7 @@ function draw() {
     ["sea", "level " + Math.round(s.seaLevel) + " m from the datum; " + r1(100 * s.shelf) + "% of it under 200 m deep", "about 7.5% shelf"],
     ["surface above 0 / 1,000 / 2,000 / 4,000 m", [0, 1000, 2000, 4000].map((h) => r1(s.hyps.find((x) => x[0] === h)[1]) + "%").join(" / "), "29 / 8.5 / 3.2 / 0.6%"],
     ["interior", "heat " + s.heat.toFixed(2) + " of Earth's today; " + s.plumes + " plumes; magnetic field: " + (s.field ? "yes" : "no"), "15 to 20 strong plumes"],
+    ["orbit", "tilt " + s.tilt + " deg, day " + s.day.toFixed(1) + " h; radius " + Math.round(sim.R) + " km, gravity " + sim.o.gravity + ", tides " + sim.orbit.tide.toFixed(2) + " of Earth's", "day 21.9 h 620 Myr ago"],
     ["crust thickness", "continents mean " + r1(s.contCrust) + " km; " + Math.round(100 * s.active) + "% of its coast is an active margin", "35 to 40 km; about a third"],
   ];
   $("stats").innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="color:var(--dim)">${r[2]}</td></tr>`).join("");
@@ -112,7 +115,8 @@ function run() {
   clearTimeout(timer); playing = false; $("play").textContent = "▶";
   const f = +$("cells").value, seed = $("seed").value.trim() || "42";
   $("run").disabled = true;
-  sim = TK.create(seed, { f: f });
+  const ps = TK.planetSettings(seed, TK.parsePlanetKey($("planet").value.trim()));
+  sim = TK.create(seed, Object.assign({ f: f }, TK.planetOpts(ps)));
   sampler = HX.sampler(sim.g, W, H, 90);
   $("time").value = 0; setRange(); draw();
   const total = (0 - sim.o.start) / sim.o.dt, t0 = performance.now();
@@ -144,6 +148,7 @@ $("play").onclick = play;
 $("time").oninput = draw;
 $("mode").onchange = draw;
 $("seed").onkeydown = (e) => { if (e.key === "Enter") run(); };
+$("planet").onkeydown = (e) => { if (e.key === "Enter") run(); };
 run();
 </script>
 </body>

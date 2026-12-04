@@ -67,6 +67,13 @@ let planet = null, regionCache = {};
    and the jumps keep within it */
 let chapter = null;
 function firstYear() { return chapter ? chapter.from : world.startYear; }
+/* the planet's settings and what came of them, for the header's tooltip */
+function planetFacts() {
+  const p = planet && planet.planet, pl = planet && planet.plates;
+  if (!p || p.tilt == null) return "";
+  return "Tilt " + p.tilt + "°, day " + p.dayHours + " h, radius " + (p.radiusKm || 6371).toLocaleString() + " km, sea " + (p.sea || 1) + " × Earth's, moon " + (p.moon == null ? 1 : p.moon) + " × ours" +
+    (pl ? "\nGravity " +(pl.gravity || 1) + " × Earth's, tides " + Math.round(100 * (pl.tide || 1)) / 100 + " × Earth's, interior heat " + Math.round(100 * (pl.heat || 1)) / 100 + " × Earth's, magnetic field: " + (pl.field === false ? "none" : "yes") : "");
+}
 function lastYear() { return chapter ? chapter.to : world.endYear; }
 function onPlanet() { return !!planet && world === planet; }
 const PLANET_MODES = ["world", "ages", "biome", "elevation", "habitability", "temperature", "rainfall", "climate", "winds", "currents", "plates"];
@@ -111,6 +118,31 @@ function mountSetup() {
   });
 
   const seedInput = el("input", { class: "ae-input", type: "text", value: String(Math.floor(Math.random() * 1e9)) });
+  /* the planet's settings (js/tectonics.js planetSettings). Empty or Earth's values keep Earth's;
+     the tilt left empty comes from the seed */
+  const TK = AEON.tectonics, LIM = TK ? TK.PLANET : {};
+  const prev = TK ? TK.parsePlanetKey((/planet=([^&]+)/.exec(location.hash) || [])[1]) : {};
+  const fields = [
+    ["tilt", "Tilt", "°", "from the seed", "The axial tilt today: the seasons and how far the climate belts swing"],
+    ["day", "Day", "h", "24", "Today's day length: a faster spin gives narrower wind belts"],
+    ["sea", "Sea", "× Earth", "1", "The sea's volume for each km² of the planet: how much of it is land"],
+    ["size", "Size", "× Earth", "1", "The radius: a small planet cools sooner (slower plates, maybe no magnetic field) and lets mountains stand higher"],
+    ["moon", "Moon", "× ours", "1", "The moon's mass: a large one keeps the tilt steady; it sets the tides, which slowly lengthen the day"],
+  ];
+  const inputs = {};
+  const planetRow = el("div", { class: "ae-planetrow" });
+  fields.forEach(function (f) {
+    const lim = LIM[f[0]] || [0, 100];
+    inputs[f[0]] = el("input", { class: "ae-input", type: "number", step: "any", min: String(lim[0]), max: String(lim[1]), placeholder: f[3], title: f[4] + " (" + lim[0] + " to " + lim[1] + ")" });
+    if (prev[f[0]] != null) inputs[f[0]].value = String(prev[f[0]]);
+    planetRow.appendChild(el("label", { class: "ae-planetfield", title: f[4] + " (" + lim[0] + " to " + lim[1] + ")" },
+      el("div", { class: "ae-label", text: f[1] + " (" + f[2] + ")" }), inputs[f[0]]));
+  });
+  function planetIn() {
+    const raw = {};
+    for (const k in inputs) if (inputs[k].value.trim() !== "") raw[k] = Number(inputs[k].value);
+    return Object.keys(raw).length ? raw : null;
+  }
   const spanLabel = el("div", { class: "ae-span" });
   function syncSpan() {
     const p = AEON.packs[chosenPack];
@@ -132,9 +164,11 @@ function mountSetup() {
       el("button", { class: "ae-btn", text: "🎲", title: "Random seed", onclick: function () {
         seedInput.value = String(Math.floor(Math.random() * 1e9));
       } })),
+    el("div", { class: "ae-label", text: "The planet (empty: Earth's)" }),
+    planetRow,
     spanLabel,
     el("button", { class: "ae-btn primary big", text: "Forge the world", onclick: function () {
-      start(chosenPack, seedInput.value.trim() || "0");
+      start(chosenPack, seedInput.value.trim() || "0", planetIn());
     } })));
 }
 
@@ -145,7 +179,7 @@ function mountSetup() {
    a worker cannot start (a page opened from a file), planetgen runs them itself and the page
    waits. */
 let platesWorker = null;
-function makePlates(seed, done) {
+function makePlates(seed, settings, done) {
   if (platesWorker) { platesWorker.terminate(); platesWorker = null; }
   if (!AEON.tectonics || !AEON.hexsphere || typeof Worker === "undefined" || location.protocol === "file:") return done();
   const bar = el("i"), label = el("div", { class: "ae-progress-label", text: "Moving the plates through 500 million years…" });
@@ -165,17 +199,17 @@ function makePlates(seed, done) {
     else if (e.data.frame) end(e.data.frame);
   };
   platesWorker.onerror = function (e) { console.error(e); end(null); };
-  platesWorker.postMessage({ seed: String(seed), f: AEON.hexsphere.PREVIEW });
+  platesWorker.postMessage({ seed: String(seed), f: AEON.hexsphere.PREVIEW, planet: settings });
 }
 
-function start(packId, seed) {
+function start(packId, seed, settings) {
   const n = Number(seed), sd = isNaN(n) ? seed : n;
-  makePlates(sd, function () { startWith(packId, sd); });
+  makePlates(sd, settings, function () { startWith(packId, sd, settings); });
 }
 
-function startWith(packId, seed) {
+function startWith(packId, seed, settings) {
   try {
-    planet = AEON.createWorld({ packId: packId, seed: seed, planetOnly: true });
+    planet = AEON.createWorld({ packId: packId, seed: seed, planetOnly: true, planet: settings || null });
   } catch (e) {
     console.error(e);
     alert("World generation failed: " + e.message);
@@ -197,7 +231,7 @@ function startWith(packId, seed) {
 /* the link to what is shown: the world, its region, the map mode and the year */
 function writeHash() {
   if (!planet) return;
-  let h = "#pack=" + planet.packId + "&seed=" + encodeURIComponent(planet.seed);
+  let h = "#pack=" + planet.packId + "&seed=" + encodeURIComponent(planet.seed) + planetHash();
   if (!onPlanet() && world.square) h += "&region=" + world.square.id + (chapter ? "&chapter=" + chapter.index : "");
   h += "&mode=" + mapMode + "&year=" + playbackYear;
   history.replaceState(null, "", h);
@@ -276,7 +310,10 @@ function writeBack() {
 }
 /* the write-backs and the played chapters are kept in this browser, per pack and seed, and made
    again when the world is opened (in the order of their years, as they were made) */
-function writesKey() { return "aeon.writes." + planet.packId + "." + planet.seed; }
+function writesKey() { return "aeon.writes." + planet.packId + "." + planet.seed + (planetKeyOf() ? "." + planetKeyOf() : ""); }
+/* the planet's settings that differ from Earth's, as a short text ("" for Earth's) */
+function planetKeyOf() { return planet && planet.planet && planet.planet.key || ""; }
+function planetHash() { return planetKeyOf() ? "&planet=" + planetKeyOf() : ""; }
 function saveWrites() {
   try { localStorage.setItem(writesKey(), JSON.stringify({ gen: AEON.GEN_VERSION, writes: planet.sketch.writes || [], seen: planet._seen || [], nudges: planet._nudges || {}, play: planet._play || {}, decided: planet._decided || {} })); } catch (e) {}
 }
@@ -1081,7 +1118,7 @@ function buildApp() {
       AEON.pixelLabel ? AEON.pixelLabel("Aeon", "#8a3a22", 3) : el("span", { text: "AEON" })),
     el("div", { class: "ae-worldname" },
       el("b", { text: world.pack.name }),
-      el("span", { text: "seed " + world.seed + (onPlanet() ? " · the world" : " · region " + world.square.id) +
+      el("span", { title: planetFacts(), text: "seed " + world.seed + (planetKeyOf() ? " · " + planetKeyOf() : "") + (onPlanet() ? " · the world" : " · region " + world.square.id) +
         (chapter ? " · " + chapter.title + ", " + world.pack.yearLabel(chapter.from) + " to " + world.pack.yearLabel(chapter.to) : "") })),
     dom.status,
     el("div", { class: "ae-header-actions" },
@@ -1529,7 +1566,8 @@ function boot() {
 
   /* deep link: #pack=fantasy&seed=42 forges that exact world straight away */
   const pm = /pack=([a-z]+)/.exec(location.hash), sm = /seed=([^&]+)/.exec(location.hash);
-  if (pm && AEON.packs[pm[1]]) start(pm[1], sm ? decodeURIComponent(sm[1]) : "0");
+  const plm = /planet=([^&]+)/.exec(location.hash), praw = plm && AEON.tectonics ? AEON.tectonics.parsePlanetKey(plm[1]) : null;
+  if (pm && AEON.packs[pm[1]]) start(pm[1], sm ? decodeURIComponent(sm[1]) : "0", praw && Object.keys(praw).length ? praw : null);
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

@@ -94,6 +94,10 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   outline: none; font-family: var(--ae-mono); transition: border-color .15s;
 }
 .ae-input:focus { border-color: var(--ae-accent); }
+.ae-planetrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+.ae-planetfield .ae-label { white-space: nowrap; }
+.ae-planetfield .ae-input { padding: 9px 8px; }
+@media (max-width: 560px) { .ae-planetrow { grid-template-columns: repeat(3, 1fr); } }
 .ae-span { font-family: var(--ae-mono); font-size: 11.5px; color: var(--ae-dim); margin-bottom: 22px; text-align: center; }
 
 .ae-btn {

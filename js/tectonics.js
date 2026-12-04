@@ -76,8 +76,9 @@ const DEFAULTS = {
   tNoise: 4,         /* km: how much the starting continents' crust varies inland */
   tOcean: 7,         /* km: new ocean crust (Earth 6 to 7) */
   tSea: 35,          /* km: continental crust this thick stands at the datum (sea level when the sea is Earth's) */
-  sea: 1,            /* the sea's volume, times Earth's (1.335 billion km^3) */
-  gravity: 1,        /* times Earth's: the highest ground stands at hMax / gravity */
+  sea: 1,            /* the sea's volume for each km^2 of the surface, times Earth's (1.335 billion km^3 on Earth) */
+  gravity: null,     /* times Earth's: the highest ground stands at hMax / gravity. null: the planet's size
+                        (a planet of Earth's density pulls in proportion to its radius) */
   hMax: 5000,        /* m: the most that a wide region can stand on Earth (Tibet about 5,000) before it spreads */
   oroRate: 0.1,      /* km of crust a Myr, per cm a year of closing, at a convergent edge of a continent */
   collide: 4,        /* times that where two continents meet */
@@ -98,7 +99,8 @@ const DEFAULTS = {
      Sleep (1990) and Courtillot et al. (2003); the large igneous provinces from Coffin and
      Eldholm (1994). */
   age: 4500,         /* Myr: the planet's age today (Earth 4,500) */
-  size: 1,           /* radius, times Earth's: a small planet cools faster */
+  size: 1,           /* radius, times Earth's: a small planet cools faster, pulls less (gravity) and its
+                        cells are further apart in km; the grid keeps its number of cells */
   cool: 4000,        /* Myr: the interior's heat falls by e in this time on an Earth-sized planet */
   plumes: 18,        /* plumes alive at once, on average, at Earth's heat today (Earth 15 to 20 strong ones) */
   plumeLife: 120,    /* Myr: a plume's mean life (Hawaii over 80, Tristan about 130) */
@@ -114,6 +116,12 @@ const DEFAULTS = {
   lipRift: 0.5,      /* the chance that a province under a continent splits it (the Atlantic, the Deccan) */
   superswell: 400,   /* m (dry): the mantle's two broad upwellings (Africa, the South Pacific) stand this high,
                         and the ring between them half as low */
+
+  /* the orbit (step 5): today's values, which the game's climate uses; the timeline goes back
+     from them (see orbitAt). Lunar data from Laskar et al. (1993) and Williams (2000). */
+  tilt: 23.4,        /* degrees: today's axial tilt */
+  day: 24,           /* hours: today's day */
+  moon: 1,           /* the moon's mass, times our Moon's (0: no moon) */
 };
 
 const OCEAN = 0, CONT = 1;
@@ -239,14 +247,17 @@ function create(seed, opts) {
   }
   /* a first motion for each plate: any pole, a speed of 2 to 7 cm a year, slower the more
      continent it carries. The edge forces take over within a few tens of Myr. */
+  if (o.gravity == null) o.gravity = o.size;
+  const cm = 10 / (R_KM * o.size);
   for (const p of plates) {
     const ax = randUnit(), v = rng.range(2, 7) * (1 - 0.5 * (p.area ? p.cont / p.area : 0));
-    p.w = [ax[0] * v * CM_YR, ax[1] * v * CM_YR, ax[2] * v * CM_YR];
+    p.w = [ax[0] * v * cm, ax[1] * v * cm, ax[2] * v * cm];
   }
 
   const MP = Math.max(o.maxPlates, NP);
   const sim = {
     seed: seed, o: o, g: g, N: N, MP: MP, plates: plates, t: o.start, steps: 0, nextUid: NP,
+    R: R_KM * o.size, cm: cm, orbit: makeOrbit(seed, o),
     own: Int16Array.from(own0), kind: new Uint8Array(N), born: new Float32Array(N), trench: new Uint8Array(N),
     cache: new Int32Array(N * MP), W2: Math.ceil(MP / 32), cov: null, spacing: Math.sqrt(4 * Math.PI / N), snaps: [], made: 0, sunk: 0, hidden: 0,
     rng: AEON.RNG(seed + ":plate-events"), noise: noiseA, events: [], counts: { rift: 0, split: 0, margin: 0, old: 0, weld: 0, merge: 0, lip: 0, province: 0 },
@@ -477,7 +488,7 @@ function step(sim) {
       const d = nx * x + ny * y + nz * z; nx -= d * x; ny -= d * y; nz -= d * z;
       const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
       const wx = a.w[0] - b.w[0], wy = a.w[1] - b.w[1], wz = a.w[2] - b.w[2];
-      const closing = ((wy * z - wz * y) * nx + (wz * x - wx * z) * ny + (wx * y - wy * x) * nz) / CM_YR;
+      const closing = ((wy * z - wz * y) * nx + (wz * x - wx * z) * ny + (wx * y - wy * x) * nz) / sim.cm;
       let s = 0;
       if (closing > 0.3) {
         if (kind[c] === CONT && kind[j] === CONT) s = -o.resist;
@@ -502,7 +513,7 @@ function step(sim) {
     S2 += quad(p.M, w);
   }
   if (S2 > 0) {
-    const scale = o.speed * sim.heat * sim.heat * CM_YR / Math.sqrt(S2 / N), a = Math.min(1, dt / o.relax);
+    const scale = o.speed * sim.heat * sim.heat * sim.cm / Math.sqrt(S2 / N), a = Math.min(1, dt / o.relax);
     for (let k = 0; k < NP; k++) {
       const p = plates[k], w = target[k];
       if (!w) continue;
@@ -616,7 +627,7 @@ function weld(sim, hidN, hidC) {
     /* the two continents' closing speed: the collision goes on along the suture for a while
        after they join (heights) */
     const x = [g.P[3 * c0], g.P[3 * c0 + 1], g.P[3 * c0 + 2]], dw = [pa.w[0] - pb.w[0], pa.w[1] - pb.w[1], pa.w[2] - pb.w[2]];
-    const cv = cross(dw, x), v = Math.min(10, Math.hypot(cv[0], cv[1], cv[2]) / CM_YR);
+    const cv = cross(dw, x), v = Math.min(10, Math.hypot(cv[0], cv[1], cv[2]) / sim.cm);
     transfer(sim, fi, ti, whole ? Uint8Array.from(from.member) : t.mask, v);
     used[a] = used[b] = 1;
     sim.counts[whole ? "merge" : "weld"]++;
@@ -794,7 +805,7 @@ function splitPlate(sim, k, slot, type, marginCell, at) {
   /* the push: about the axis that moves the new plate's centre away from (rift) or towards
      (margin) the rest */
   const c1 = centroid(np, P, () => true);
-  const v = o.kick * CM_YR;
+  const v = o.kick * sim.cm;
   if (type === "margin" || type === "oldMargin") {
     if (type === "oldMargin") type = "old";
     const c2 = centroid(p, P, (b) => p.kind[b] === CONT), a = unit3(cross(c1, c2));
@@ -807,6 +818,31 @@ function splitPlate(sim, k, slot, type, marginCell, at) {
   sim.counts[type]++;
   sim.events.push({ t: sim.t, type: type, from: p.uid, to: np.uid, cells: nSel });
   return true;
+}
+
+/* --------------------------------------------------------------- the orbit (step 5) ---- */
+/* The tilt and the day through the timeline. Both end at today's values (o.tilt, o.day), which
+   the game's climate uses:
+     - tilt: a large moon keeps the axis steady, within about a degree over the timeline (Earth's
+       tilt swings 22 to 24.5 degrees every 41,000 years, far too fast for 5 Myr snapshots). Without
+       one the axis wanders: Earth would drift between 0 and 85 degrees (Laskar et al. 1993). A
+       moon under about 0.4 times ours steadies it only in part. The drift is three slow waves
+       from the seed, scaled by how unsteady the axis is;
+     - day: the tides brake the planet's spin and the moon moves out. Earth's day was about
+       21.9 hours 620 Myr ago (Williams 2000), so it lengthens about 1.75 hours in 500 Myr. The
+       brake goes as the square of the moon's mass; the sun's tides add about a fifth of the
+       Moon's;
+     - tide: the tidal range, times Earth's (the Moon's tide plus the sun's, which is 0.46 of it). */
+function makeOrbit(seed, o) {
+  const r = AEON.RNG(seed + ":orbit-past"), steady = Math.min(1, o.moon / 0.4);
+  const waves = [[15, 40, 0.5], [60, 150, 0.3], [200, 400, 0.2]].map((w) => ({ period: r.range(w[0], w[1]), phase: r.range(0, 2 * Math.PI), a: w[2] }));
+  return { amp: 1 + 29 * (1 - steady), waves: waves, rate: 0.0035 * (o.moon * o.moon + 0.2) / 1.2, tide: (o.moon + 0.46) / 1.46 };
+}
+function orbitAt(sim, t) {
+  const o = sim.o, ob = sim.orbit;
+  const w = (x) => ob.waves.reduce((s, v) => s + v.a * Math.sin(2 * Math.PI * x / v.period + v.phase), 0);
+  const tilt = Math.min(85, Math.abs(o.tilt + ob.amp * (w(t) - w(0))));
+  return { tilt: Math.round(tilt * 10) / 10, day: Math.round(Math.max(4, o.day + ob.rate * t) * 100) / 100 };
 }
 
 /* ------------------------------------------------------------ the interior (step 2) ---- */
@@ -829,9 +865,9 @@ function heatAt(o, t) {
 }
 
 /* the cells within maxKm of the unit vector u (at least the nearest), with their distances in km */
-function cellsNear(g, u, maxKm, from) {
+function cellsNear(g, u, maxKm, from, R) {
   const P = g.P, start = g.start, nb = g.nb, c0 = AEON.hexsphere.nearest(g, u[0], u[1], u[2], from);
-  const dKm = (c) => Math.acos(Math.max(-1, Math.min(1, P[3 * c] * u[0] + P[3 * c + 1] * u[1] + P[3 * c + 2] * u[2]))) * R_KM;
+  const dKm = (c) => Math.acos(Math.max(-1, Math.min(1, P[3 * c] * u[0] + P[3 * c + 1] * u[1] + P[3 * c + 2] * u[2]))) * R;
   const seen = new Set([c0]), cells = [c0], d = [dKm(c0)];
   for (let h = 0; h < cells.length; h++) {
     const c = cells[h];
@@ -857,7 +893,7 @@ function newPlume(sim, t, life) {
     if (r.next() < 0.3 + 0.7 * Math.max(0, 1.5 * a * a - 0.5)) break;
   }
   const flux = o.plumeFlux * Math.pow(20, -r.next()) * Math.min(1.5, sim.heat);
-  const near = cellsNear(g, u, o.plumeKm / 2), sw = cellsNear(g, u, 2.5 * o.swellKm, near.c0);
+  const near = cellsNear(g, u, o.plumeKm / 2, undefined, sim.R), sw = cellsNear(g, u, 2.5 * o.swellKm, near.c0, sim.R);
   const vw = near.cells.map((c, i) => Math.exp(-Math.pow(near.d[i] / (o.plumeKm / 2), 2)));
   const sww = sw.cells.map((c, i) => Math.exp(-Math.pow(sw.d[i] / o.swellKm, 2)));
   const p = { u: u, cell: near.c0, flux: flux, born: t, dies: t + (life || o.plumeLife * r.range(0.4, 1.6)),
@@ -869,7 +905,7 @@ function newPlume(sim, t, life) {
 /* before the heights each step: the heat, plumes born and dying, the crust the plumes add
    (sim.add, km) and the mantle's lift under the ground (sim.dyn, dry m) */
 function interior(sim) {
-  const o = sim.o, g = sim.g, area = g.area, r = sim.prng, dt = o.dt, KM2 = R_KM * R_KM;
+  const o = sim.o, g = sim.g, area = g.area, r = sim.prng, dt = o.dt, KM2 = sim.R * sim.R;
   sim.heat = heatAt(o, sim.t);
   sim.field = sim.heat > 0.35 && o.size >= 0.3;
   /* births: o.plumes alive on average at Earth's heat, more on a hotter planet */
@@ -879,7 +915,7 @@ function interior(sim) {
     const p = newPlume(sim, sim.t);
     if (!p.lip) continue;
     /* a large igneous province: its volume spread over lipKm round the plume, in one step */
-    const V = o.lipVol * 1e6 * Math.min(1, p.flux / o.plumeFlux), L = cellsNear(g, p.u, 2.5 * o.lipKm, p.cell);
+    const V = o.lipVol * 1e6 * Math.min(1, p.flux / o.plumeFlux), L = cellsNear(g, p.u, 2.5 * o.lipKm, p.cell, sim.R);
     const w = L.cells.map((c, i) => Math.exp(-Math.pow(L.d[i] / o.lipKm, 2)));
     let wa = 0, wc = 0, ws = 0;
     L.cells.forEach((c, i) => { wa += w[i] * area[c] * KM2; ws += w[i]; if (sim.kind[c] === CONT) wc += w[i]; });
@@ -973,7 +1009,7 @@ function heights(sim) {
   const plates = sim.plates, own = sim.own, kind = sim.kind, born = sim.born;
   const cr = crustNow(sim), T = cr.T, z = dryHeights(sim, cr);
   /* distances were set in cells of 40,962 (112 km); on another grid a cell is 1 / kRef of that */
-  const kRef = REF_KM / (sim.spacing * R_KM), oroDecay = Math.pow(o.oroDecay, 1 / kRef);
+  const kRef = REF_KM / (sim.spacing * sim.R), oroDecay = Math.pow(o.oroDecay, 1 / kRef);
 
   /* 1. convergent edges: the closing speed (cm a year, at most 10) at each continent cell that
      stays on top, and at each ocean cell whose neighbour's older floor sinks under it */
@@ -989,7 +1025,7 @@ function heights(sim) {
       let nx = X[3 * j] - x, ny = X[3 * j + 1] - y, nz = X[3 * j + 2] - zz;
       const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
       const wx = a.w[0] - b.w[0], wy = a.w[1] - b.w[1], wz = a.w[2] - b.w[2];
-      const closing = ((wy * zz - wz * y) * nx + (wz * x - wx * zz) * ny + (wx * y - wy * x) * nz) / CM_YR;
+      const closing = ((wy * zz - wz * y) * nx + (wz * x - wx * zz) * ny + (wx * y - wy * x) * nz) / sim.cm;
       if (closing <= 0.3) continue;
       const v = Math.min(10, closing);
       if (kind[c] === CONT) oro[c] = Math.max(oro[c], v * (kind[j] === CONT ? o.collide : 1));
@@ -1043,7 +1079,7 @@ function heights(sim) {
   /* rivers cannot wear the land below a gentle slope up from the sea: inland, the base they wear
      down to rises by o.grade m a km of distance from the coast (the Amazon falls about 10 m in
      270 km; the great plains far inland stand some hundreds of metres up) */
-  const base = new Float32Array(N), spanKm = sim.spacing * R_KM;
+  const base = new Float32Array(N), spanKm = sim.spacing * sim.R;
   {
     const q = [];
     base.fill(-1);
@@ -1200,8 +1236,8 @@ function snapshot(sim) {
       const vx = wy * z - wz * y, vy = wz * x - wx * z, vz = wx * y - wy * x;      /* a's motion seen from b */
       let nx = X[3 * j] - x, ny = X[3 * j + 1] - y, nz = X[3 * j + 2] - z;
       const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
-      const along = (vx * nx + vy * ny + vz * nz) / CM_YR;                         /* cm a year, + closing */
-      const across = Math.hypot(vx - along * CM_YR * nx, vy - along * CM_YR * ny, vz - along * CM_YR * nz) / CM_YR;
+      const along = (vx * nx + vy * ny + vz * nz) / sim.cm;                         /* cm a year, + closing */
+      const across = Math.hypot(vx - along * sim.cm * nx, vy - along * sim.cm * ny, vz - along * sim.cm * nz) / sim.cm;
       const strength = Math.max(Math.abs(along), across);
       if (strength <= bestV) continue;
       bestV = strength;
@@ -1226,18 +1262,19 @@ function snapshot(sim) {
   }
   let v2 = 0, alive = 0;
   for (const p of plates) if (p.alive && p.M) { v2 += quad(p.M, p.w); alive++; }
-  const cellKm2 = 4 * Math.PI * R_KM * R_KM / N;
+  const cellKm2 = 4 * Math.PI * sim.R * sim.R / N;
   const span = sim.snaps.length ? sim.t - sim.snaps[sim.snaps.length - 1].t : 0;
   const stats = {
     t: sim.t, plates: alive,
     cont: cont / N, largest: cont ? largest / cont : 0, pieces: pieces,
     oceanAge: oc ? ageSum / oc : 0, oceanAgeMax: ageMax,
-    speed: Math.sqrt(v2 / N) / CM_YR,
+    speed: Math.sqrt(v2 / N) / sim.cm,
     madeKm2yr: span > 0 ? (sim.made * cellKm2) / (span * 1e6) : 0,
     sunkKm2yr: span > 0 ? (sim.sunk * cellKm2) / (span * 1e6) : 0,
     hidden: sim.hidden / N,
     active: sim.active || 0, seaLevel: L, land: land / (4 * Math.PI), landMean: land ? landH / land : 0, top: top, shelf: sea ? shelf / sea : 0,
     hyps: HYPS.map((h, k) => [h, 100 * above[k] / (4 * Math.PI)]), contCrust: cont ? tSum / cont : 0,
+    tilt: orbitAt(sim, sim.t).tilt, day: orbitAt(sim, sim.t).day,
     heat: sim.heat, field: sim.field, plumes: sim.plumes.length, provinces: sim.counts.province, lipRifts: sim.counts.lip,
     rifts: sim.counts.rift, splits: sim.counts.split, margins: sim.counts.margin, olds: sim.counts.old, welds: sim.counts.weld, merges: sim.counts.merge,
   };
@@ -1255,7 +1292,47 @@ function lastFrame(sim) {
   const s = sim.snaps[sim.snaps.length - 1], NP = sim.plates.length, w = new Float64Array(3 * NP);
   sim.plates.forEach((p, k) => { w[3 * k] = p.w[0]; w[3 * k + 1] = p.w[1]; w[3 * k + 2] = p.w[2]; });
   return { seed: String(sim.seed), f: sim.o.f, t: s.t, own: s.own, kind: s.kind, age: s.age, elev: s.elev, crust: s.crust,
-    bnd: s.bnd, bsp: s.bsp, trench: s.trench, sea: s.sea, w: w, uid: s.uid, plumes: s.plumes, field: sim.field, stats: s.stats };
+    bnd: s.bnd, bsp: s.bsp, trench: s.trench, sea: s.sea, w: w, uid: s.uid, plumes: s.plumes, field: sim.field, stats: s.stats,
+    R: sim.R, cm: sim.cm, gravity: sim.o.gravity, tide: sim.orbit.tide, key: planetKey(sim.o) };
+}
+
+/* --------------------------------------------------------- the planet's settings ----- */
+/* What the player sets for a planet (the setup screen, js/ui.js), checked and filled in:
+   tilt (degrees today; null: from the seed), day (hours today), sea (volume per km^2, times
+   Earth's), size (radius, times Earth's) and moon (mass, times our Moon's). The limits keep the
+   physics and the climate model inside what they were built for. With no tilt set, a planet with
+   a large moon gets Earth's 23.4 give or take 1.5 degrees (as before step 5); without one, any
+   tilt from 0 to 60. */
+const PLANET = { tilt: [0, 60], day: [10, 72], sea: [0.3, 2], size: [0.5, 1.5], moon: [0, 2] };
+const PLANET_EARTH = { tilt: null, day: 24, sea: 1, size: 1, moon: 1 };
+function planetSettings(seed, raw) {
+  const s = {};
+  for (const k in PLANET_EARTH) {
+    const v = raw && raw[k] != null && raw[k] !== "" ? Number(raw[k]) : PLANET_EARTH[k];
+    s[k] = v == null || isNaN(v) ? PLANET_EARTH[k] : Math.max(PLANET[k][0], Math.min(PLANET[k][1], v));
+  }
+  s.tiltSet = s.tilt != null;
+  if (!s.tiltSet) {
+    const r = AEON.RNG(String(seed) + ":orbit");
+    s.tilt = Math.round((s.moon >= 0.4 ? r.range(21.9, 24.9) : r.range(0, 60)) * 100) / 100;
+  }
+  return s;
+}
+/* a short text for the settings that differ from Earth's ("" for Earth's), for links and caches */
+function planetKey(s) {
+  const out = [];
+  if (s.tiltSet) out.push("t" + s.tilt);
+  for (const k of ["day", "sea", "size", "moon"]) if (s[k] != null && s[k] !== PLANET_EARTH[k]) out.push(k[0] + (k === "size" ? "r" : "") + s[k]);
+  return out.join(",");
+}
+function parsePlanetKey(key) {
+  const raw = {}, names = { t: "tilt", d: "day", s: "sea", sr: "size", m: "moon" };
+  for (const part of String(key || "").split(",")) { const m = /^([a-z]+)(-?[\d.]+)$/.exec(part); if (m && names[m[1]]) raw[names[m[1]]] = Number(m[2]); }
+  return raw;
+}
+/* the tectonics options for these settings */
+function planetOpts(s) {
+  return { tilt: s.tilt, tiltSet: s.tiltSet, day: s.day, sea: s.sea, size: s.size, moon: s.moon };
 }
 
 /* ------------------------------------------------------------------ run --------------- */
@@ -1312,6 +1389,7 @@ function paint(snap, mode, s, out) {
 AEON.tectonics = {
   DEFAULTS: DEFAULTS, B: B, OCEAN: OCEAN, CONT: CONT, R_KM: R_KM,
   create: create, step: step, run: run, lastFrame: lastFrame, depthOfAge: depthOfAge, CM_YR: CM_YR, paint: paint, plateRGB: plateRGB, BND_RGB: BND_RGB,
-  FREE: FREE, WET: WET,
+  FREE: FREE, WET: WET, orbitAt: orbitAt,
+  PLANET: PLANET, PLANET_EARTH: PLANET_EARTH, planetSettings: planetSettings, planetKey: planetKey, parsePlanetKey: parsePlanetKey, planetOpts: planetOpts,
 };
 })();

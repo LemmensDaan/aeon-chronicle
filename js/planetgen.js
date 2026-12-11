@@ -774,8 +774,12 @@ function generate(world, pack, rng) {
      GEN_VERSION 15; the cold of high ground already makes the air drop its excess water.
      MON_K: how far the tropical rain belt is pulled from its zonal latitude towards the warmest
      land of each longitude, times the share of sea between them (MON_BASE where there is none);
-     MON_LAND: the share of land that makes a row of a strip count as land (GEN_VERSION 17) */
+     MON_LAND: the share of land that makes a row of a strip count as land (GEN_VERSION 17).
+     SEA_MIN, SEA_FULL: the share of sea in a strip from which it has a rain belt of its own, and
+     from which that belt is wholly the sea's. FRONT_D, FRONT_P, FRONT_V, FRONT_E, EAST_L: the
+     summer front's (below, in winds). Fitted on Earth's map, GEN_VERSION 18 */
   const FRONT_K = 2.1, OROG_K = 1.2, OROG_A = 0.3, OROG_B = 1, MON_K = 0.8, MON_BASE = 0, MON_LAND = 0.4;
+  const SEA_MIN = 0.3, SEA_FULL = 0.8, FRONT_D = [14, 20, 36, 45], FRONT_P = 1.5, FRONT_V = 0.25, FRONT_E = 1, EAST_L = 10;
   const circ = (function () {
     const S = 3, Wc = Math.ceil(W / S), Nc = Wc * H, oc = new Uint8Array(Nc), mc = new Float32Array(Nc);
     for (let y = 0; y < H; y++) for (let xc = 0; xc < Wc; xc++) {
@@ -841,9 +845,35 @@ function generate(world, pack, rng) {
       for (let x = 0; x < W; x++) out[x] = clamp(sm[x], -25, 25);
       return out;
     };
+    /* the sea's own rain belt over each longitude (GEN_VERSION 18): over the open ocean the
+       tropical rains stay near the warmest water whatever the monsoon does over the land beside
+       it (in July the Indian Ocean's and the western Pacific's belts near 5-10 N while the
+       monsoon reaches South Asia). The latitude of the warmest sea in the strip, within 25
+       degrees of the equator; a strip that is mostly land (SEA_MIN to SEA_FULL of it sea) has
+       little or no belt of its own and takes the zonal one. For the year, the zonal belt */
+    const seaBelt = function (m, itcz) {
+      const out = new Float32Array(W).fill(itcz);
+      if (m < 0) return out;
+      const col = new Float32Array(Wc);
+      for (let xc = 0; xc < Wc; xc++) {
+        let b = -1e9, bl = itcz, ns = 0, nt = 0;
+        for (let y = 0; y < H; y++) {
+          if (Math.abs(DEGL[y * W]) > 25) continue;
+          let s = 0, n = 0;
+          for (let k = -2; k <= 2; k++) { const c = y * Wc + ((xc + k + Wc) % Wc); nt++; if (oc[c]) { s += e.months[m * Nc + c]; n++; ns++; } }
+          if (n >= 2 && s / n > b) { b = s / n; bl = DEGL[y * W]; }
+        }
+        col[xc] = lerp(itcz, bl, clamp((ns / nt - SEA_MIN) / (SEA_FULL - SEA_MIN), 0, 1));
+      }
+      for (let x = 0; x < W; x++) { const f = x / S, x0 = Math.floor(f) % Wc, x1 = (x0 + 1) % Wc; out[x] = lerp(col[x0], col[x1], f - Math.floor(f)); }
+      const sm = blurWrap(out, W, 1, 6, new Float32Array([1]));
+      for (let x = 0; x < W; x++) out[x] = clamp(sm[x], -25, 25);
+      return out;
+    };
     const make = function (m, belt) {
       const itcz = m < 0 ? warmest(A) : warmest(air(m));
       if (!belt) belt = local(m, itcz);
+      const sb = seaBelt(m, itcz);
       const gain = {};
       for (const h of [1, -1]) {
         const base = WIND.WEST * clamp((gA[1] + gA[-1]) / 2 / WIND.GRAD_E / spin, 0.6, 1.5);
@@ -859,8 +889,12 @@ function generate(world, pack, rng) {
         const w = clamp((d[i] - 28) / 10, 0, 1) * clamp((70 - d[i]) / 10, 0, 1);
         g[i] = 1 + (gain[lat >= 0 ? 1 : -1] - 1) * w;
         uT[i] = tab(U_TAB, d[i]) * g[i]; vT[i] = tab(V_TAB, d[i]) * g[i] * (sd > 0 ? -1 : 1); rT[i] = tab(RAIN_TAB, d[i]);
+        /* two rain areas that can lie apart: the wind belt's (the monsoon's, over the land) and
+           the sea's, with the rain table's tropical part round it */
+        const dS = 30 * Math.abs(lat - sb[x]) / hadley;
+        if (dS < 22) rT[i] = Math.max(rT[i], tab(RAIN_TAB, dS));
       }
-      return { itcz: itcz, belt: belt, gainN: gain[1], gainS: gain[-1], d: d, g: g, uT: uT, vT: vT, rT: rT };
+      return { itcz: itcz, belt: belt, sea: sb, gainN: gain[1], gainS: gain[-1], d: d, g: g, uT: uT, vT: vT, rT: rT };
     };
     const jan = make(0), jul = make(6), mid = new Float32Array(W);
     for (let x = 0; x < W; x++) mid[x] = (jan.belt[x] + jul.belt[x]) / 2 + warmest(A) - (jan.itcz + jul.itcz) / 2;
@@ -896,6 +930,14 @@ function generate(world, pack, rng) {
   const r1 = (v) => Math.round(v * 10) / 10;
   world.planet.itcz = { jan: r1(circ.jan.itcz), jul: r1(circ.jul.itcz), mean: r1(circ.ann.itcz) };
   world.planet.hadleyDeg = r1(circ.hadley);
+  /* the share of sea to the east of each cell along its row, the nearer the more (weights
+     falling by e every EAST_L degrees of longitude, out to three times that): the summer front's */
+  const eastSea = new Float32Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let sea = 0, sw = 0;
+    for (let k = 1; k * 360 / W <= 3 * EAST_L; k++) { const wgt = Math.exp(-k * 360 / W / EAST_L); sw += wgt; if (isOcean(y * W + wx(x + k))) sea += wgt; }
+    eastSea[y * W + x] = sea / sw;
+  }
   /* the belts at a season (s: +1 July, -1 January, 0 the year); with a season's pressure P
      (below) the wind also turns round its highs and lows, which makes the monsoons */
   const winds = function (s, U, V, rainF, P) {
@@ -911,15 +953,26 @@ function generate(world, pack, rng) {
            (friction at the ground); near the equator, where the turn fades, mostly down it */
         const gx = (P[y * W + wx(x + 1)] - P[y * W + wx(x - 1)]) / (2 * KX[y]);
         const gn = (P[Math.max(0, y - 1) * W + x] - P[Math.min(H - 1, y + 1) * W + x]) / 2;
-        const f = Math.sin(DEGL[i] * Math.PI / 180), af = Math.max(Math.abs(f), 0.25), s = f >= 0 ? 1 : -1;
-        let ue = 60 * (-gn * s - 0.6 * gx) / af;
-        let vn = 60 * (gx * s - 0.6 * gn) / af;
+        const f = Math.sin(DEGL[i] * Math.PI / 180), af = Math.max(Math.abs(f), 0.25), hs = f >= 0 ? 1 : -1;
+        let ue = 60 * (-gn * hs - 0.6 * gx) / af;
+        let vn = 60 * (gx * hs - 0.6 * gn) / af;
         const mg = Math.hypot(ue, vn);
         if (mg > 1.2) { ue *= 1.2 / mg; vn *= 1.2 / mg; }
         /* thermal highs and lows are shallow: they steer the winds in the tropics (the
            monsoons) but the moving storms of the westerlies outweigh them from 25 to 50 degrees,
            down to a fifth (the winter continent is a high, yet sea air still reaches it) */
         const wq = clamp((Math.abs(DEGL[i]) - 25) / 25, 0, 1), gq = 1 - 0.8 * wq * wq * (3 - 2 * wq);
+        /* the summer front (GEN_VERSION 18): on the western flank of the oceanic highs the air
+           flows poleward off warm water and rises (the Meiyu and Baiu rains of East Asia, the
+           summers of the south-eastern US, south Brazil, Natal and Queensland), where the rain
+           table has the subtropics' sinking air. In the summer half, between FRONT_D table degrees,
+           the rain-out is at least FRONT_P times the season's poleward pressure wind (full at
+           FRONT_V) or FRONT_E times the square of the share of sea to the east (the ocean whose
+           high it is; squared, so it marks the coasts rather than all of a small continent) */
+        if (s * DEGL[i] > 0) {
+          const wz = band(c.d[i], FRONT_D[0], FRONT_D[1], FRONT_D[2], FRONT_D[3]);
+          if (wz > 0) rainF[i] = Math.max(rainF[i], wz * Math.max(FRONT_P * clamp(vn * hs / FRONT_V, 0, 1), FRONT_E * eastSea[i] * eastSea[i]));
+        }
         ue *= gq; vn *= gq;
         U[i] += ue; V[i] -= vn;
         /* rising air in the lows rains more, sinking air in the highs less */
@@ -2248,8 +2301,10 @@ AEON.planetgen = { generate: generate, region: region };
    small under the subtropical highs. 16: a warm current's boost to the rain fades from 25 to 40
    degrees in summer too, as it already did in winter. 17: the monsoons: the rain belt is pulled
    towards each longitude's warmest land, as far as the sea between lets moist air reach it
-   (India and Mexico wetter, the Sahara a little drier). */
-AEON.GEN_VERSION = 17;
+   (India and Mexico wetter, the Sahara a little drier). 18: rain areas that can lie apart: the
+   sea keeps its own tropical rain belt beside the monsoon's, and a summer front wets the east
+   sides of the continents (East Asia, the south-eastern US, south Brazil). */
+AEON.GEN_VERSION = 18;
 AEON.regiongen = region;
 
 })();

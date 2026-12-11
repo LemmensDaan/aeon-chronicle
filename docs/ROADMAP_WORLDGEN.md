@@ -15,12 +15,14 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   polar tipping point (climate session, GEN_VERSION 14, 2026-12-04, under step 5).
   West-coast rain belts refitted on Earth (GEN_VERSION 15 and 16, 2026-12-04, under step 4).
   Monsoons drawn by warm land across the sea (GEN_VERSION 17, 2026-12-04, under step 4); the
-  pressure tab shows January, July or the year.
-- Next: step 4 (climate for any era), in a climate session. The realism suite's three misses
-  are under step 4: the wet west coasts and the wet land at 45-60 degrees come from the worlds'
-  geography (small, maritime continents and so weaker cold currents), a question for a
-  tectonics session, not a climate rule; the dry-winter climates are still too rare (3.2% of
-  land, Earth 8.1%). Known faults are listed under steps 2 and 5 and pieces 3 to 5.
+  pressure tab shows January, July or the year. Rain areas that can lie apart: a sea belt and a
+  summer front (GEN_VERSION 18, 2026-12-11, under step 4); dry-winter climates are back inside
+  Earth's range.
+- Next: step 4 (climate for any era), in a climate session: the climate on any snapshot of the
+  timeline. The realism suite's two misses are under step 4: the wet west coasts and the wet
+  land at 45-60 degrees come from the worlds' geography (small, maritime continents and so
+  weaker cold currents), a question for a tectonics session, not a climate rule. Known faults
+  are listed under steps 2 and 5 and pieces 3 to 5.
 - Later: steps 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
   earthquakes); climate or ocean work starts a new session.
@@ -365,11 +367,35 @@ Still outside:
   longitude: at 115 E in July the sea's belt near the equator, the monsoon over South China
   and the Meiyu front at 30 N; at 130 E in January the monsoon reaches north Australia while
   the interior stays desert. One belt cannot do both: pulled north it dries the equator,
-  pulled south it carries its rain deep inland. To do in this step, then weigh the options
-  again: replace the single belt with rain areas that can lie apart (a sea belt near the
-  warmest water; a monsoon over land that reaches inland only as far as the moist sea air
-  travels; perhaps a summer front on the monsoon's poleward edge). The experiment code is not
-  kept; the numbers above are its results.
+  pulled south it carries its rain deep inland.
+  Done (GEN_VERSION 18, 2026-12-11): rain areas that can lie apart (docs/WINDS.md). The winds
+  still follow the one wind belt; the rain-out is the largest of three:
+  - the wind belt's own rain table (the monsoon's, over the land), as before;
+  - a sea belt: the rain table's tropical part round the warmest water of each longitude
+    (`SEA_MIN`, `SEA_FULL`: a strip under 30% sea takes the zonal belt). It keeps the
+    equator's rain when the monsoon moves away from it;
+  - a summer front on the western flank of the oceanic highs, in the summer half from 14 to 45
+    table degrees: 1.5 times the season's poleward pressure wind (inland: Beijing, Atlanta), or
+    the square of the share of sea to the east (the east coasts; the southern ones need it,
+    as there the model's summer pressure gives no poleward flow). `FRONT_D`, `FRONT_P`,
+    `FRONT_V`, `FRONT_E`, `EAST_L`.
+  Earth test, 5 seeds (against 17): rain r(log) 0.621 -> 0.645, within a factor 2 63.8 ->
+  65.8%, too dry 19.1 -> 16.1%; Koppen 73.8 / 51.4 / 43.7 -> 76.9 / 53.5 / 46.0%; Cw + Dw 1.6 ->
+  3.4% (8.1). Against observed rain: South China 0.36 -> 0.65, North China 0.29 -> 1.17, Korea
+  and Japan 0.48 -> 0.79 (their summer share 0.22 -> 0.55, observed 0.81), the south-eastern US
+  0.24 -> 0.66, south Brazil 0.66 -> 0.75; Beijing BSk -> Dwa. Costs: summer share r 0.514 ->
+  0.481 (the sea belt keeps some rain in the tropics' winter); Chicago, already too dry, 364 ->
+  341 mm and BSk for Dfa on seed 1. Realism suite, 100 worlds: 33 of 35 (32); Cw + Dw 3.2 ->
+  5.1% (Earth 8.1, now inside). The worlds got wetter, more than Earth: mean land rain 814 ->
+  883 mm (Earth 794, the model on Earth 735), land under 250 mm 15.3 -> 12.5% (21.5, the 94th
+  percentile), Koppen C 16.6 -> 20.5% (15.8). Their small, sea-girt continents get more of the
+  front. Tilt sweep (seed 42, 0 to 60 degrees): still smooth.
+  Tried and dropped: a second, rain-only monsoon belt pulled to the strongest land-sea contrast
+  (China 1.0, but inland Australia 3 to 4 times its rain and the Sahara twice as wet; limiting
+  its reach by the distance to the coast did not fix Australia); the front from 8 table degrees
+  (the worlds' land at 15-30 degrees 804 mm against Earth's 646; from 14, 731 mm, but South
+  China 0.84 -> 0.65). What is left: China south of 30 N, India (0.79), the summer share in
+  the tropics, and the Siberian high's dry winter northerlies.
 
 The map has a pressure tab (2026-12-04), with a choice in its legend of January, July or the
 year (the mean of the two): the sea-level pressure in hPa, with an

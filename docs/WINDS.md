@@ -22,6 +22,24 @@ the coast. It takes 30–130 ms. From its monthly temperatures:
   land only draws little. Summer continents draw the monsoon rains: Africa, South America and
   Australia in January, India and the Sahel in July. The belt stays within 25° of the equator
   (GEN_VERSION 17).
+- **The sea's own rain belt** (GEN_VERSION 18). The rain no longer has one belt per longitude.
+  Over the open ocean the tropical rains stay near the warmest water, whatever the monsoon does
+  over the land beside it. So each longitude also has a sea belt at the latitude of its warmest
+  water (within 25° of the equator). A strip that is less than 30% sea has no sea belt of its own
+  and takes the zonal one; from 80% sea the belt is wholly the sea's. The rain-out is the larger
+  of the two belts' (the wind belt's table, and the rain table's tropical part round the sea
+  belt). The winds still follow the wind belt alone.
+- **The summer front** (GEN_VERSION 18). In the subtropics the rain table has the sinking air of
+  the highs everywhere. But on the western flank of an oceanic high the air flows poleward off
+  warm water and rises. This gives East Asia's Meiyu and Baiu rains and the summer rain of the
+  south-eastern US, south Brazil, Natal and Queensland. In the summer half, from 14 to 45 table
+  degrees (full from 20 to 36), the rain-out is at least the larger of two things:
+  - 1.5 times the season's poleward pressure wind (full at 0.25), which finds the inland front
+    (Beijing, Atlanta);
+  - the square of the share of sea to the east (weights falling by e every 10° of longitude),
+    which finds the east coasts. The southern coasts need this, because there the model's
+    summer pressure gives no poleward flow. Squared, so that it marks the coasts and not all of
+    a small continent.
 - **The Hadley cell** reaches about 30° from the rain belt on Earth. Its width grows with the
   equator-to-pole contrast to the 1/4 power and shrinks with (rotation × radius)^1/2 (Held 2000).
   A faster-spinning or larger planet gets narrower belts. The westerlies and the storms lie

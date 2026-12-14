@@ -2304,7 +2304,7 @@ AEON.planetgen = { generate: generate, region: region };
    (India and Mexico wetter, the Sahara a little drier). 18: rain areas that can lie apart: the
    sea keeps its own tropical rain belt beside the monsoon's, and a summer front wets the east
    sides of the continents (East Asia, the south-eastern US, south Brazil). */
-AEON.GEN_VERSION = 18;
+AEON.GEN_VERSION = 19;
 AEON.regiongen = region;
 
 })();

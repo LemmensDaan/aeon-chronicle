@@ -17,11 +17,15 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   Monsoons drawn by warm land across the sea (GEN_VERSION 17, 2026-12-04, under step 4); the
   pressure tab shows January, July or the year. Rain areas that can lie apart: a sea belt and a
   summer front (GEN_VERSION 18, 2026-12-11, under step 4); dry-winter climates are back inside
-  Earth's range.
+  Earth's range. Larger continents (GEN_VERSION 19, 2026-12-14, step 3 piece 6): fewer rifts and
+  softer collisions, largest landmass 41.8 -> 51.8% of land (Earth 57.6).
 - Next: step 4 (climate for any era), in a climate session: the climate on any snapshot of the
   timeline. The realism suite's two misses are under step 4: the wet west coasts and the wet
   land at 45-60 degrees come from the worlds' geography (small, maritime continents and so
-  weaker cold currents), a question for a tectonics session, not a climate rule. Known faults
+  weaker cold currents), a question for a tectonics session, not a climate rule. Piece 6 of
+  step 3 made the continents larger: land at 45-60 degrees is now drier (947 -> 869 mm, Earth
+  599, just outside the range), the west coasts did not move (1650 mm, Earth 895); see piece 6
+  for what is left. Known faults
   are listed under steps 2 and 5 and pieces 3 to 5.
 - Later: steps 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
@@ -247,6 +251,48 @@ Order of the pieces, each measured before the next:
    - the 10,242-cell grid is coarse; the 40,962-cell one gives slightly more land (28 to 35%)
      but takes 4 times as long;
    - inland seas are rarer than on Earth, since a drowned lowland inside a continent fills up.
+6. **Larger continents** (done 2026-12-14, GEN_VERSION 19, `DEFAULTS` in `js/tectonics.js`).
+   The worlds' continents were smaller and more broken than Earth's: largest landmass 41.8% of
+   land (p5 22, p95 71; Earth 57.6), so their land was maritime. Measured with a quick tool on
+   the game's map (10,242 cells, 100 seeds; largest landmass, land, heights, the mean distance
+   from land to the sea, and that distance at 45-60 degrees), then the realism suite.
+   What breaks continents: rifts (about 4.5 a world in 500 Myr, with the rifts over large
+   igneous provinces) and continents that meet, are pushed back hard (`resist` 2) and drift
+   apart before they overlap enough to join. Changed:
+   - `riftRate` 0.06 -> 0.01, `lipRift` 0.5 -> 0.3: about 2 continental rifts a world instead
+     of 4.5;
+   - `resist` 2 -> 0.7: colliding continents keep closing until they join;
+   - `contShare` 0.36 -> 0.335 and `oroRate` 0.1 -> 0.108: larger continents have less of
+     their crust under shallow sea (15% instead of 22%), so land rose to 30% and the heights
+     fell; these bring land and heights back.
+   Realism suite, 100 worlds, GEN_VERSION 18 -> 19 (Earth in brackets): largest landmass 41.8
+   -> 51.8% (57.6), landmasses over 1% of land 5.8 -> 4.3 (5); land 27.6 -> 28.3% (27.9); mean
+   land height 743 -> 739 m (727); land above 2,000 m 7.0 -> 6.8% (7.0); mean distance from
+   land to the sea about 780 -> 950 km (849), at 45-60 degrees about 740 -> 910 km (1,210).
+   Rain: land rain mean 883 -> 812 mm (794), land under 250 mm 12.5 -> 16.1% (21.5), land rain
+   45-60 degrees 947 -> 869 mm (599; Earth now at the worlds' 2nd percentile, still flagged),
+   west coasts 35-60 degrees 1649 -> 1650 mm (895), seasonal range 17.0 -> 18.0 C (19.7),
+   Koppen D 21.3 -> 23.0% (25.9). Still 33 of 35. The quick tool on seeds 20101-20200 gives
+   the same largest landmass within 2 points.
+   Tried and dropped (no effect beyond the noise of about 3 points on 100 worlds): each
+   starting continent on one plate (the plates' first edges cut the 3 to 6 starting continents
+   into about 10 pieces, but they join again within 100 Myr either way); a split of a very
+   large plate that looks for a line through its ocean; no such splits at all; a lower
+   `riftCont`; heavier keels (`keel` 3, worse); more passive margins that start to sink
+   (`marginRate` 0.01, worse). Even with no continental rifts at all the largest landmass only
+   reaches about 55%.
+   Known faults, for later:
+   - the west coasts' rain did not move: across worlds it hardly depends on continent size
+     (r -0.25 with the distance to the sea at 45-60 degrees, against -0.75 for the land rain at
+     45-60). Their weak cold currents need a look at the currents on the worlds' own maps (an
+     ocean session);
+   - the land at 45-60 degrees is still less continental than Earth's (910 km to the sea
+     against 1,210): where the largest continent lies is chance, and Earth's sits in the
+     northern mid-latitudes;
+   - with fewer rifts, old ocean floor lasts longer (seed 42 today: the oldest floor
+     490 Myr; seeds 20001 to 20003 had 375 to 430 before);
+   - the land share for other sea volumes (step 5's 31.5% at sea 0.6, 19% at 1.5) was not
+     measured again.
 
 - Plates rotate about Euler poles on the sphere, driven by the heat budget.
 - Continents collide and join (sutures, plateaus, foreland basins); rifts split them; old ocean

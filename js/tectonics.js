@@ -47,17 +47,20 @@ const DEFAULTS = {
   dt: 2.5,           /* Myr per step */
   snapEvery: 5,      /* Myr between snapshots */
   plates: 12,        /* at the start */
-  contShare: 0.36,   /* share of the surface with continental crust (Earth about 0.4 with shelves) */
+  contShare: 0.335,  /* share of the surface with continental crust (Earth about 0.4 with shelves; 0.36 before
+                        GEN_VERSION 19, when more of it lay under shallow sea) */
   speed: 5,          /* mean plate speed, cm a year (Earth today about 4 to 5) */
   relax: 15,         /* Myr for a plate to turn towards the motion its edge forces ask for */
   push: 0.3,         /* ridge push, against slab pull at 1 */
-  resist: 2,         /* how hard colliding continents push back */
+  resist: 0.7,       /* how hard colliding continents push back (2 before GEN_VERSION 19: continents that met
+                        stopped short and drifted apart again before they joined) */
   keel: 1,           /* extra drag of a continent's deep root, against ocean floor at 1 */
   minPiece: 0.0015,  /* pieces cut off from their plate smaller than this share of the surface join the plate round them */
   maxPlates: 48,     /* slots for plates; rifts make new plates up to this many */
   weld: 0.0003,      /* continents that overlap on this share of the surface join (a suture) */
   riftCont: 0.08,    /* a plate carrying more continent than this share of the surface may rift */
-  riftRate: 0.06,    /* chance per Myr of a rift, for each 1 of continent share above riftCont */
+  riftRate: 0.01,    /* chance per Myr of a rift, for each 1 of continent share above riftCont (0.06 before
+                        GEN_VERSION 19: continents broke up too often to grow to Eurasia's size) */
   bigArea: 0.2,      /* a plate larger than this share of the surface may split */
   bigRate: 0.03,     /* chance per Myr of that split, for each 1 of area share above bigArea */
   marginAge: 100,    /* Myr: ocean floor older than this at its own plate's continent may start to sink */
@@ -80,7 +83,7 @@ const DEFAULTS = {
   gravity: null,     /* times Earth's: the highest ground stands at hMax / gravity. null: the planet's size
                         (a planet of Earth's density pulls in proportion to its radius) */
   hMax: 5000,        /* m: the most that a wide region can stand on Earth (Tibet about 5,000) before it spreads */
-  oroRate: 0.1,      /* km of crust a Myr, per cm a year of closing, at a convergent edge of a continent */
+  oroRate: 0.108,    /* km of crust a Myr, per cm a year of closing, at a convergent edge of a continent */
   collide: 4,        /* times that where two continents meet */
   oroDecay: 0.65,    /* each 112 km further from the edge thickens this share as fast */
   oroRings: 4,       /* how far inland a convergent edge thickens, in 112 km steps (cells of 40,962) */
@@ -113,7 +116,8 @@ const DEFAULTS = {
   lipMin: 0.1,       /* km^3 a year: plumes at least this strong start with a large igneous province */
   lipVol: 3,         /* million km^3: the largest province's volume (the Siberian Traps about 3; Deccan 1) */
   lipKm: 600,        /* km: a province's half-width */
-  lipRift: 0.5,      /* the chance that a province under a continent splits it (the Atlantic, the Deccan) */
+  lipRift: 0.3,      /* the chance that a province under a continent splits it (the Atlantic, the Deccan; 0.5
+                        before GEN_VERSION 19) */
   superswell: 400,   /* m (dry): the mantle's two broad upwellings (Africa, the South Pacific) stand this high,
                         and the ring between them half as low */
 

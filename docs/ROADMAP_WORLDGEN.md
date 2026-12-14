@@ -21,11 +21,13 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   softer collisions, largest landmass 41.8 -> 51.8% of land (Earth 57.6).
 - Next: step 4 (climate for any era), in a climate session: the climate on any snapshot of the
   timeline. The realism suite's two misses are under step 4: the wet west coasts and the wet
-  land at 45-60 degrees come from the worlds' geography (small, maritime continents and so
-  weaker cold currents), a question for a tectonics session, not a climate rule. Piece 6 of
-  step 3 made the continents larger: land at 45-60 degrees is now drier (947 -> 869 mm, Earth
-  599, just outside the range), the west coasts did not move (1650 mm, Earth 895); see piece 6
-  for what is left. Known faults
+  land at 45-60 degrees. Piece 6 of step 3 made the continents larger: land at 45-60 degrees
+  is now drier (947 -> 869 mm, Earth 599, just outside the range), the west coasts did not move
+  (1650 mm, Earth 895). The west coasts were diagnosed on 2026-12-14 (step 4, "West coasts:
+  not the ocean"): the currents are not the cause. Earth's figure is low because 37% of its
+  west-coast land faces small enclosed seas (the Caspian, Black Sea, Baltic, Mediterranean),
+  which the worlds hardly have (2%); and on open-ocean coasts the worlds still get 1.5 times
+  Earth's rain, in both seasons, a question for the rain side. Known faults
   are listed under steps 2 and 5 and pieces 3 to 5.
 - Later: steps 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
@@ -285,7 +287,8 @@ Order of the pieces, each measured before the next:
    - the west coasts' rain did not move: across worlds it hardly depends on continent size
      (r -0.25 with the distance to the sea at 45-60 degrees, against -0.75 for the land rain at
      45-60). Their weak cold currents need a look at the currents on the worlds' own maps (an
-     ocean session);
+     ocean session). Done 2026-12-14: the currents are not the cause (step 4, "West coasts:
+     not the ocean");
    - the land at 45-60 degrees is still less continental than Earth's (910 km to the sea
      against 1,210): where the largest continent lies is chance, and Earth's sits in the
      northern mid-latitudes;
@@ -370,6 +373,35 @@ Still outside:
   comes from the geography, not from the current model, which has Earth's structure: a
   smaller continent drives a weaker gyre. Decided (2026-12-04): not tuned in the climate code,
   as that would break the fit on Earth; it moves with the continents (a tectonics session);
+  **West coasts: not the ocean (2026-12-14, nothing changed in the model).** Measured on
+  10 to 20 worlds (seeds from 20001) and on the model run on Earth's relief, GEN_VERSION 19,
+  with throwaway tools (not kept). Findings:
+  - the worlds' currents have Earth's structure and about its strength. On the sea one to two
+    cells off a west coast the currents' anomaly is -2.7 C at 30-40 degrees (Earth's relief
+    -3.3), -1.1 at 40-50 (-2.2) and +3.8 at 50-60 (+2.1). The equatorward flow is 0.26, 0.10
+    and poleward 0.28 (Earth 0.33, 0.13, 0.19), and the basins are as wide;
+  - the currents change the coasts' rain little. With their warmth and cold taken off the land
+    the suite's west coasts go 1682 -> 1867 mm in the worlds and 1015 -> 1217 on Earth's
+    relief; with no heat from the currents at all, 1595 and 1204. The cold water takes about
+    200 mm off both alike, so stronger cold currents could close at most a small part of the
+    gap of about 670 mm;
+  - upwelling at full strength to 40 degrees and fading by 50 (instead of 35 and 45), for
+    Oregon and northern Portugal: the Earth test did not move (rain within a factor 2 65.8 ->
+    66.1%, r(log) 0.645 -> 0.644, Seattle and London the same). Dropped;
+  - most of the gap is what lies west of Earth's coasts. The suite's west-coast cells split by
+    the sea to their west: a small enclosed sea (under 2% of the ocean), a narrow gap (land
+    within 8 cells) or the open ocean. Observed Earth: 37% small seas at 541 mm (the
+    Caspian, Black Sea, Baltic, Mediterranean, Adriatic), 8% narrow at 856, 56% open at 1134
+    mm. The model on Earth's relief: open coasts 1147 mm (right). The worlds: 2% small seas,
+    16% narrow, 82% open at 1727 mm. The worlds have hardly any inland seas: a terrain
+    question (closed oceans, back-arc and foreland seas) for a tectonics session;
+  - on open coasts the worlds are still 1.5 times as wet as Earth: 1727 against 1134 mm, and
+    1183 against 757 mm on open coasts under 300 m. The storm belt lies at the same place
+    over them (46 table degrees in winter against 45) and the latitude is about the same
+    (45.5 against 43.9). Their coasts are higher (942 m against 637 m), and rain is twice
+    Earth's in both January and July at 50-60 degrees, where their sea-level pressure is
+    2 to 2.5 hPa lower. The lead for a climate session is the rain side on narrow,
+    maritime continents (the heat lows and the storm belt's sideways mixing), not the ocean.
 - land rain at 45-60 degrees: worlds 958 mm (893 at 14), Earth 599, the model on Earth 590.
   The worlds' land at these latitudes is far more maritime than Earth's (Siberia, Canada) and
   the westerlies now reach it; a terrain question (continent sizes and positions) more than a

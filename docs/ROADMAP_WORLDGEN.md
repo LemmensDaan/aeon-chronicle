@@ -21,7 +21,8 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   softer collisions, largest landmass 41.8 -> 51.8% of land (Earth 57.6). Inland seas
   (GEN_VERSION 20, 2026-12-28, step 3 piece 7): back-arc basins and slow silting; west-coast land
   on small enclosed seas 2 -> 8% on the game's map, and 18% since closed seas of 10 to 39 cells
-  stay seas (GEN_VERSION 21, same day; Earth 35%).
+  stay seas (GEN_VERSION 21, same day; Earth 35%). Less rain on high coasts (GEN_VERSION 22, same
+  day, under step 4): west coasts 1620 -> 1331 mm (Earth 895).
 - Next: step 4 (climate for any era), in a climate session: the climate on any snapshot of the
   timeline. The realism suite's two misses are under step 4: the wet west coasts and the wet
   land at 45-60 degrees. Piece 6 of step 3 made the continents larger: land at 45-60 degrees
@@ -29,12 +30,14 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   (1650 mm, Earth 895). The west coasts were diagnosed on 2026-12-14 (step 4, "West coasts:
   not the ocean"): the currents are not the cause. Earth's figure is low because 37% of its
   west-coast land faces small enclosed seas (the Caspian, Black Sea, Baltic, Mediterranean),
-  which the worlds hardly had (2%); and on open-ocean coasts the worlds still get 1.5 times
-  Earth's rain, in both seasons, a question for the rain side. The worlds now have inland seas
-  (step 3 piece 7), but both misses stay: the west coasts hardly moved (1620 mm) and the land at
-  45-60 degrees is wetter again (977 mm). So the open coasts' rain is the next thing to look at.
-  The worlds' land is now wetter than Earth's (888 mm against 794), and the summer share of rain
-  and the dry land sit near the edge of the range.
+  which the worlds hardly had (2%, 18% since step 3 piece 7). The open coasts were diagnosed on
+  2026-12-28 (step 4, "Open west coasts: the high ground"): the model rained too much on high
+  ground, on Earth too, and the worlds' west coasts are much higher than Earth's. Two rules were
+  fixed (GEN_VERSION 22). Both misses stay but are smaller: west coasts 1331 mm, land at 45-60
+  degrees 875 mm. What is left on the coasts is partly their height: 26% of the worlds' west-coast
+  land lies above 1,800 m, 2% of Earth's (17% before the inland seas of GEN_VERSION 20). That is
+  for a tectonics session: the ranges at the ocean margins. The summer share of rain and the dry
+  land sit near the edge of the range.
   Known faults
   are listed under steps 2 and 5 and pieces 3 to 5.
 - Later: steps 6 and 7.
@@ -473,7 +476,49 @@ Still outside:
     (45.5 against 43.9). Their coasts are higher (942 m against 637 m), and rain is twice
     Earth's in both January and July at 50-60 degrees, where their sea-level pressure is
     2 to 2.5 hPa lower. The lead for a climate session is the rain side on narrow,
-    maritime continents (the heat lows and the storm belt's sideways mixing), not the ocean.
+    maritime continents (the heat lows and the storm belt's sideways mixing), not the ocean
+    (followed up on 2026-12-28, below).
+  **Open west coasts: the high ground (2026-12-28, GEN_VERSION 22).** Compared cell by cell on
+  Earth's relief and on 30 worlds (seeds from 20001; throwaway tools, not kept).
+  - The gap grows with height. Open west coasts on the worlds, GEN_VERSION 21: under 300 m 1137
+    mm (observed Earth 971), 300-700 m 1309 (1456), 700-1,200 m 1615 (1047), 1,200-1,800 m 2358
+    (970), above 1,800 m 3696. Above 1,800 m lie 25% of the worlds' open west coasts and 2% of
+    Earth's (one cell).
+  - The model has the same error on Earth's relief, where few coasts are high enough for it to
+    show in the mean. Within two cells of the sea at 30-65 degrees it gave 0.85 to 0.96 of the
+    observed rain under 600 m, 1.45 at 1,000-1,500 m and 1.59 at 1,500-2,200 m.
+  - The extra rain is water above what the cell's cold air can hold: on the worlds' open west
+    coasts a third of the summer's rain and half of the winter's, on Earth's relief 1% and 26%.
+    Wind, westerlies, belt position and the belt's own rain-out are nearly the same on both.
+  - Two rules caused it, both fixed without a new or changed constant. (1) The storm belt's
+    sideways mixing (45% a step) handed a high cell the full moisture of the sea beside it, and all
+    of it above the cell's capacity fell as rain. A neighbour's air now brings at most what the
+    cell's own air can hold. (2) Air going up a slope rained twice, once for the cooling and once
+    for the slope. Now it is the larger of the two.
+  - Not the cause: moisture across narrow land, or the summer front. On coasts under 300 m the
+    worlds' rain does not change with the width of the land (1264 mm under 600 km, 1195 above 5,000)
+    or with the sea to the east (1150 mm with none, 1099 with more than half).
+  - Why the inland seas of GEN_VERSION 20 made the west coasts wetter: they came with higher coasts.
+    Over 20 worlds, GEN_VERSION 19 against 21, the coasts (small seas included, narrow gaps not) rose
+    from 947 to 1,226 m and the share above 1,800 m from 17 to 26%, while their rain under 700 m
+    stayed the same (1128 and 1325 mm against 1165 and 1319).
+  Earth test, 5 seeds (against 21): rain within a factor 2 66.8 -> 67.4%, r(log) 0.641 -> 0.645,
+  too wet 18.8 -> 18.2%; Koppen 76.4 / 53.9 / 46.6 -> 76.3 / 54.0 / 46.7%; summer share r 0.487 ->
+  0.484. Costs: mean land rain 758 -> 744 mm (794), 45-60 N 578 -> 554 (590), and on seed 1
+  Earth's west coasts 927 -> 845 (895).
+  Realism suite, 100 worlds: still 33 of 35; west coasts 1620 -> 1331 mm (895), land rain 45-60
+  degrees 977 -> 875 (599), 30-45 degrees 681 -> 628 (542), land mean 888 -> 849 (794), east coasts
+  822 -> 749 (696). Cost: 60-75 degrees 396 -> 369 mm (416).
+  Tried and dropped (Earth on 3 seeds, 16 or 30 worlds):
+  - the mixing limited by the height difference alone: Earth's rain within a factor 2 66.8 -> 64.4%;
+  - the slope's rain-out (`OROG_K`) back at 2 now that it counts once: within a factor 2 64.6%;
+    at 0.9 instead of 1.2: r(log) 0.649, but Earth's west coasts 787 mm and land mean 711;
+  - no slope rain at all: r(log) 0.662, but Koppen 1 point down and Earth's west coasts 686 mm;
+  - a stronger rain-out from the belts (0.05 or 0.055 for 0.045), against the model's dry
+    lowlands: within a factor 2 up about 1 point, Koppen down 0.5 to 1.
+  What is left: with Earth's share of high and low coasts the worlds' would get about 1330 mm
+  instead of 1620 (20 worlds); above 1,800 m they still get 2585 mm. The model still gives
+  1.25 times the observed rain above 1,000 m at 30-65 degrees, and 0.8 below.
 - land rain at 45-60 degrees: worlds 958 mm (893 at 14), Earth 599, the model on Earth 590.
   The worlds' land at these latitudes is far more maritime than Earth's (Siberia, Canada) and
   the westerlies now reach it; a terrain question (continent sizes and positions) more than a

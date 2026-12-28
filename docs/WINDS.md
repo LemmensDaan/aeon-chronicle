@@ -61,6 +61,11 @@ the world's own rain belt, scaled so that the Hadley edge is at 30 and the polar
 
 The pressure rule (summer heat lows, winter highs) and everything after the winds are unchanged.
 
+**Moisture over high ground** (GEN_VERSION 22). In the storm belts moisture also mixes sideways
+between neighbouring cells. A neighbour's air now brings at most what the cell's own air can hold,
+so a high, cold coast no longer receives the sea's full moisture from all sides. Air forced up a
+slope rains out once: the larger of what it can no longer hold and what the slope wrings out.
+
 ## Earth's values
 
 On Earth's map (tilt 23.44°):

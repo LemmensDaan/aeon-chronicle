@@ -771,7 +771,8 @@ function generate(world, pack, rng) {
      OROG_K: the rain-out from air forced up a slope, scaled by how readily the air rains there
      (OROG_A + OROG_B x the rain table, at most 1): under the subtropical highs' sinking air a
      mountain wrings out little (the Atacama's and the Namib's slopes). Refitted on Earth's map,
-     GEN_VERSION 15; the cold of high ground already makes the air drop its excess water.
+     GEN_VERSION 15; the cold of high ground already makes the air drop its excess water, so
+     only what the slope wrings out beyond that is added (GEN_VERSION 22).
      MON_K: how far the tropical rain belt is pulled from its zonal latitude towards the warmest
      land of each longitude, times the share of sea between them (MON_BASE where there is none);
      MON_LAND: the share of land that makes a row of a strip count as land (GEN_VERSION 17).
@@ -1172,12 +1173,14 @@ function generate(world, pack, rng) {
      ascent rains out (not every noise bump, nor the step up from the sea floor); land hands part
      of its rain back to the air (evapotranspiration, less in the cold); and in the storm belts
      moisture also mixes sideways, since passing cyclones bring it from every direction, east
-     coasts included. */
+     coasts included. That air crosses at the cell's own height and warmth, so it brings no more
+     water than the cell's air can hold: a high, cold coast is not fed the sea's full moisture
+     from all sides (GEN_VERSION 22; before, all of the excess fell on it as rain). */
   const recycle = new Float32Array(N), Ts = new Float32Array(N);
   const Us = new Float32Array(N), Vs = new Float32Array(N), rFs = new Float32Array(N);
   /* the upwind point of every cell is fixed for a season, so its four corners and weights, the
      share that rains out and the cap are worked out once, before the 90 steps */
-  const UPI = new Int32Array(N * 4), UPW = new Float32Array(N * 4), FRAC = new Float32Array(N), CAP = new Float32Array(N);
+  const UPI = new Int32Array(N * 4), UPW = new Float32Array(N * 4), FRAC = new Float32Array(N), LIFT = new Float32Array(N), CAP = new Float32Array(N);
   const Pp = new Float32Array(N), Ta = new Float32Array(N), slpJan = new Float32Array(N), slpJul = new Float32Array(N);
   /* sea-level pressure (hPa) over the wind table's degrees: the low of the tropical rain belt,
      the subtropical highs at the Hadley cell's edge, the subpolar lows at the polar front, the
@@ -1234,7 +1237,8 @@ function generate(world, pack, rng) {
          the summer land and warmer than the winter land: air off a warm current there is either
          warmed little more by the land or cooled from below and stable, so the boost fades */
       if (stab > 1) stab = 1 + (stab - 1) * (1 - clamp((Math.abs(DEGL[i]) - 25) / 15, 0, 1));
-      FRAC[i] = clamp((0.045 * rFs[i] + rise * OROG_K * clamp(OROG_A + OROG_B * rFs[i], 0, 1)) * stab, 0, 0.8);
+      FRAC[i] = clamp(0.045 * rFs[i] * stab, 0, 0.8);
+      LIFT[i] = clamp(rise * OROG_K * clamp(OROG_A + OROG_B * rFs[i], 0, 1) * stab, 0, 0.8);
     }
     let q1 = new Float32Array(N), q2 = new Float32Array(N);
     for (let it = 0; it < 90; it++) {
@@ -1242,11 +1246,18 @@ function generate(world, pack, rng) {
         if (isOcean(i)) { q2[i] = clamp(0.85 * CAP[i], 0, 1); out[i] = 0; continue; }
         const k = i * 4;
         let q = q1[UPI[k]] * UPW[k] + q1[UPI[k + 1]] * UPW[k + 1] + q1[UPI[k + 2]] * UPW[k + 2] + q1[UPI[k + 3]] * UPW[k + 3];
-        if (mix[i] > 0) q = lerp(q, nbMean(q1, i), mix[i]);
-        let p = 0;
-        if (q > CAP[i]) { p += q - CAP[i]; q = CAP[i]; }
-        p += q * FRAC[i];
-        q = q - q * FRAC[i] + recycle[i] * p;   /* plants and wet ground hand part of it back */
+        if (mix[i] > 0) {
+          let s = 0, n = 0;
+          for (let m = 0; m < 4; m++) { const j = NB4[k + m]; if (j >= 0) { s += Math.min(q1[j], CAP[i]); n++; } }
+          q = lerp(q, s / n, mix[i]);
+        }
+        /* air forced up drops the water it can no longer hold, or what the slope wrings out of
+           it, whichever is more: it is one ascent, so not both */
+        let p = Math.max(q - CAP[i], q * LIFT[i]);
+        q -= p;
+        const b = q * FRAC[i];
+        p += b;
+        q = q - b + recycle[i] * p;   /* plants and wet ground hand part of it back */
         q2[i] = clamp(q, 0, 1);
         out[i] = p;
       }
@@ -2306,8 +2317,9 @@ AEON.planetgen = { generate: generate, region: region };
    sides of the continents (East Asia, the south-eastern US, south Brazil). 19: larger continents
    (fewer rifts, softer collisions). 20: inland seas (js/tectonics.js): back-arc basins open behind
    old slabs, and a drowned lowland silts up slowly. 21: closed seas of 10 cells and
-   more stay seas (40 before). */
-AEON.GEN_VERSION = 21;
+   more stay seas (40 before). 22: less rain on high coasts: the storms' sideways mixing brings no
+   more water than a cell's own air can hold, and lifted air rains once, not twice. */
+AEON.GEN_VERSION = 22;
 AEON.regiongen = region;
 
 })();

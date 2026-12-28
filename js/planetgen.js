@@ -2319,7 +2319,7 @@ AEON.planetgen = { generate: generate, region: region };
    old slabs, and a drowned lowland silts up slowly. 21: closed seas of 10 cells and
    more stay seas (40 before). 22: less rain on high coasts: the storms' sideways mixing brings no
    more water than a cell's own air can hold, and lifted air rains once, not twice. */
-AEON.GEN_VERSION = 22;
+AEON.GEN_VERSION = 23;
 AEON.regiongen = region;
 
 })();

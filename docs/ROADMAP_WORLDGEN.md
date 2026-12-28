@@ -22,7 +22,9 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   (GEN_VERSION 20, 2026-12-28, step 3 piece 7): back-arc basins and slow silting; west-coast land
   on small enclosed seas 2 -> 8% on the game's map, and 18% since closed seas of 10 to 39 cells
   stay seas (GEN_VERSION 21, same day; Earth 35%). Less rain on high coasts (GEN_VERSION 22, same
-  day, under step 4): west coasts 1620 -> 1331 mm (Earth 895).
+  day, under step 4): west coasts 1620 -> 1331 mm (Earth 895). Lower coasts (GEN_VERSION 23,
+  same day, step 3 piece 8): low ground between the trench and its range, stronger collisions;
+  west coasts 1331 -> 1235 mm.
 - Next: step 4 (climate for any era), in a climate session: the climate on any snapshot of the
   timeline. The realism suite's two misses are under step 4: the wet west coasts and the wet
   land at 45-60 degrees. Piece 6 of step 3 made the continents larger: land at 45-60 degrees
@@ -33,10 +35,12 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   which the worlds hardly had (2%, 18% since step 3 piece 7). The open coasts were diagnosed on
   2026-12-28 (step 4, "Open west coasts: the high ground"): the model rained too much on high
   ground, on Earth too, and the worlds' west coasts are much higher than Earth's. Two rules were
-  fixed (GEN_VERSION 22). Both misses stay but are smaller: west coasts 1331 mm, land at 45-60
-  degrees 875 mm. What is left on the coasts is partly their height: 26% of the worlds' west-coast
-  land lies above 1,800 m, 2% of Earth's (17% before the inland seas of GEN_VERSION 20). That is
-  for a tectonics session: the ranges at the ocean margins. The summer share of rain and the dry
+  fixed (GEN_VERSION 22). The coasts' height was fixed in step 3 piece 8 (GEN_VERSION 23): open
+  west coasts 1,181 -> 855 m (Earth 637). Both misses stay but are smaller: west coasts 1235 mm,
+  land at 45-60 degrees 828 mm. What is left: open west coasts over sinking floor (1,067 m high,
+  1,555 mm; the quiet ones, 590 m and 1,220 mm, are close to Earth's 637 m and 1,134 mm), and
+  coasts on small seas, which are fewer than Earth's (17 against 37%) and get 1,051 mm against
+  541. The summer share of rain and the dry
   land sit near the edge of the range.
   Known faults
   are listed under steps 2 and 5 and pieces 3 to 5.
@@ -204,8 +208,8 @@ Order of the pieces, each measured before the next:
      `sea`), so young, high ocean floor floods the continents' edges. Its level moves between
      -850 m (old ocean floor at the start) and -50 m;
    - thickening: where ocean floor sinks under a continent, by 0.1 km a Myr per cm a year of
-     closing at the edge, less each cell inland for 4 cells; 4 times that where two continents
-     meet, and along a suture for about 40 Myr after they join (India still pushes into Asia);
+     closing at the edge, less each cell inland for 4 cells; 4 times that (10 since piece 8, which
+     also lowered the first 200 km behind a trench) where two continents meet, and along a suture for about 40 Myr after they join (India still pushes into Asia);
      joined continents stack their crusts. Island arcs grow where ocean floor sinks under ocean
      floor;
    - thinning: continent next to ocean floor younger than 40 Myr is stretched towards 22 km
@@ -370,6 +374,66 @@ Order of the pieces, each measured before the next:
    943 -> 977 (599); land under 250 mm 14.0 -> 11.5% (21.5, Earth at the 94th percentile); summer
    share of rain 0.60 -> 0.58 (0.64, 97th); Koppen Cw + Dw 5.3 -> 4.3% (8.1, 95th); seasonal range
    16.9 -> 16.5 C (19.7).
+8. **Lower coasts** (done 2026-12-28, GEN_VERSION 23, `heights` in `js/tectonics.js`).
+   The worlds' high ground stood at the sea and their interiors were low; on Earth it is the other
+   way round. Mean height by distance from the sea (30 worlds, seeds from 20001, game's map):
+
+   | km from the sea | under 250 | 250-500 | 500-750 | 750-1,000 | 1,000-1,500 | over 1,500 |
+   |---|---|---|---|---|---|---|
+   | Earth | 505 | 736 | 733 | 709 | 820 | 892 |
+   | GEN_VERSION 22 | 818 | 1144 | 897 | 575 | 440 | 387 |
+   | GEN_VERSION 23 | 591 | 1056 | 994 | 776 | 609 | 530 |
+
+   Causes:
+   - the ranges over sinking ocean floor. Coasts far from any plate boundary were fine (363 m
+     within 250 km of the sea). Near such an edge they stood at 1,344 m, 29% of them above 1,800 m.
+     East and west coasts were too high (845 and 930 m; Earth 447 and 765) at every latitude but
+     one: west coasts at 15-35 degrees, where Earth has the Andes (911 m; Earth 963). On the hex grid the edge cell itself was the highest of all, 2,560 m, falling to 1,820
+     and 1,160 m in the next two. In the first 225 km from the Pacific, Earth has 550 to 800 m in
+     southern Chile, Central America, Mexico and Cascadia; only the Andes north of 35 S have 2,000
+     to 2,800. The rule thickened the crust most right at the trench. On Earth the first 150 to 300
+     km (the forearc) are cold and stiff, and the range stands behind them;
+   - collisions were too weak to make high ground inland: India pushes 4 to 5 cm a year of crust
+     38 km thick into Asia, which is 0.7 to 1 km a Myr per cm a year over the cells that thicken
+     here. The rule had 0.43. The coastal ranges had made up for it when the heights were fitted;
+   - not the back-arc basins or the slow silting of GEN_VERSION 20: without them the open west
+     coasts were as high (1,418 and 1,341 m against 1,366; 16 worlds). What raised the coasts
+     between GEN_VERSION 19 and 21 was not found; it may be `thin` and `contShare`, or chance.
+   Changed:
+   - `fore` 0.3 and `foreKm` 200: the first 200 km behind a trench thicken 0.3 times as fast;
+   - `collide` 4 -> 10 and `suture` 40 -> 50 Myr: 1.08 km a Myr per cm a year, the top of the
+     range above;
+   - `thin` 0.4 -> 0.3 and `contShare` 0.345 -> 0.36 give back the land that the lower coasts took.
+   The coasts, GEN_VERSION 22 -> 23, 30 worlds (Earth in brackets): open west coasts at 35-60
+   degrees 1,181 -> 855 m (637), above 1,800 m 25 -> 10% (2); all west coasts 930 -> 733 m (765),
+   east coasts 845 -> 745 m (447).
+   Realism suite, 100 worlds, 22 -> 23: still 33 of 35. West coasts 1331 -> 1235 mm (895); land rain
+   45-60 degrees 875 -> 828 mm (599), 30-45 degrees 628 -> 598 (542), land mean 849 -> 820 mm (794);
+   mean land height 753 -> 767 m (727); land above 2,000 m 8.0 -> 6.5% (7.0); land 27.5% (27.9);
+   largest landmass 56.7% (57.6). The Earth test uses Earth's relief, so it does not change and was
+   not run.
+   Costs: the worlds differ more in mean land height (standard deviation 191 m, 117 at GEN_VERSION
+   20), since more of the high ground hangs on whether continents met lately; land rain at 60-75
+   degrees 369 -> 342 mm (416).
+   Tried and dropped (16 to 24 worlds each):
+   - the squeeze from the upper plate's own advance towards the trench instead of the plates'
+     closing speed (on Earth this separates the Andes from the Marianas). The worlds' continents
+     hardly advance (median 0.2 cm a year), so the ranges nearly vanish: with half the squeeze from
+     it, land above 2,000 m 9.2 -> 3.4%;
+   - `fore` alone: land above 2,000 m 9.2 -> 3.5%, land 28.2 -> 23.8%;
+   - `fore` 0 or 0.1: open west coasts no more than 40 m lower than with 0.3;
+   - wider ranges (`oroDecay` 0.8, `oroRings` 6): mean land height over 1,000 m;
+   - slower ranges at the margins (`oroRate` 0.09, `collide` 12): 80 m lower open west coasts, but
+     land above 2,000 m 5.6 -> 4.8%;
+   - a lower datum (`tSea` 34.5): no gain in land.
+   Known faults, for later:
+   - 250 to 750 km from the sea the ground is still 260 to 320 m too high, and far inland it is
+     360 m too low;
+   - east coasts are still too high (745 m, Earth 447). About 39% of the worlds' continental edge
+     is active (Earth about a third), on both sides alike; Earth's active edges are mostly
+     round the Pacific;
+   - continents hardly move by themselves, because only sinking floor pulls a plate. That needs a
+     look before the upper plate's advance can set the squeeze.
 
 - Plates rotate about Euler poles on the sphere, driven by the heat budget.
 - Continents collide and join (sutures, plateaus, foreland basins); rifts split them; old ocean
@@ -516,6 +580,7 @@ Still outside:
   - no slope rain at all: r(log) 0.662, but Koppen 1 point down and Earth's west coasts 686 mm;
   - a stronger rain-out from the belts (0.05 or 0.055 for 0.045), against the model's dry
     lowlands: within a factor 2 up about 1 point, Koppen down 0.5 to 1.
+  The coasts' height was fixed later the same day (step 3 piece 8, GEN_VERSION 23): 1331 -> 1235 mm.
   What is left: with Earth's share of high and low coasts the worlds' would get about 1330 mm
   instead of 1620 (20 worlds); above 1,800 m they still get 2585 mm. The model still gives
   1.25 times the observed rain above 1,000 m at 30-65 degrees, and 0.8 below.

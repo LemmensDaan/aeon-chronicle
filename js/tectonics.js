@@ -47,8 +47,8 @@ const DEFAULTS = {
   dt: 2.5,           /* Myr per step */
   snapEvery: 5,      /* Myr between snapshots */
   plates: 12,        /* at the start */
-  contShare: 0.345,  /* share of the surface with continental crust (Earth about 0.4 with shelves; 0.36 before
-                        GEN_VERSION 19, 0.335 at 19) */
+  contShare: 0.36,   /* share of the surface with continental crust (Earth about 0.4 with shelves; 0.335 at
+                        GEN_VERSION 19, 0.345 at 20) */
   speed: 5,          /* mean plate speed, cm a year (Earth today about 4 to 5) */
   relax: 15,         /* Myr for a plate to turn towards the motion its edge forces ask for */
   push: 0.3,         /* ridge push, against slab pull at 1 */
@@ -84,18 +84,23 @@ const DEFAULTS = {
                         (a planet of Earth's density pulls in proportion to its radius) */
   hMax: 5000,        /* m: the most that a wide region can stand on Earth (Tibet about 5,000) before it spreads */
   oroRate: 0.108,    /* km of crust a Myr, per cm a year of closing, at a convergent edge of a continent */
-  collide: 4,        /* times that where two continents meet */
+  collide: 10,       /* times that where two continents meet. India pushes 4 to 5 cm a year of crust 38 km thick
+                        into Asia: 0.7 to 1 km a Myr per cm a year, when spread over the cells that
+                        thicken here; 10 is the top of that (4 before GEN_VERSION 23) */
   oroDecay: 0.65,    /* each 112 km further from the edge thickens this share as fast */
   oroRings: 4,       /* how far inland a convergent edge thickens, in 112 km steps (cells of 40,962) */
+  fore: 0.3,         /* the ground between a trench and its range (the forearc) thickens this share as fast: the
+                        squeeze is taken up further in, where the crust is hot and weak (GEN_VERSION 23) */
+  foreKm: 200,       /* km from the edge that the forearc reaches (Earth's ranges stand 150 to 300 km from the trench) */
   arcRate: 0.08,     /* km a Myr per cm a year: island arcs on the ocean floor that stays at the top */
-  thin: 0.4,         /* km a Myr: continent next to young ocean (under riftAge) is stretched thin (0.5 before
-                        GEN_VERSION 20: the inland seas took land, and this gives it back) */
+  thin: 0.3,         /* km a Myr: continent next to young ocean (under riftAge) is stretched thin (0.5 before
+                        GEN_VERSION 20, 0.4 before 23: give back land that the seas and the lower coasts took) */
   riftAge: 40,       /* Myr: how long a rifted margin goes on stretching (and so sinking) */
   tRift: 22,         /* km: the thinnest that stretching leaves a continent's crust */
   erode: 0.1,        /* per Myr: km of rock worn away a Myr, per km of height above the sea (0.08 before step 2 added the plumes' crust) */
   grade: 0.3,        /* m a km: the slope up from the coast that rivers wear the land down to */
   plain: 1500,       /* m: lower ground wears more slowly, by (height / plain)^2: low plains have little relief */
-  suture: 40,        /* Myr: after two continents join, the push along the suture fades over this time (India still pushes into Asia 50 Myr on) */
+  suture: 50,        /* Myr: after two continents join, the push along the suture fades over this time (India still pushes into Asia 50 Myr on) */
   silt: 0.015,       /* km a Myr: the most that a drowned lowland inside a continent silts up (quiet inland seas
                         gather some 10 to 20 m a Myr). Before GEN_VERSION 20 it filled as fast as the plate's
                         mountains wore down */
@@ -964,9 +969,10 @@ function interior(sim) {
 
    What changes the thickness, each step:
      - convergent edges: where ocean floor sinks under a continent, or two continents meet, the
-       continent is squeezed and thickens (the Andes, the Himalaya), most at the edge and less
-       further inland; where ocean floor sinks under ocean floor, the floor that stays on top
-       grows an island arc (Japan, the Aleutians);
+       continent is squeezed and thickens (the Andes, the Himalaya), less the further inland;
+       over sinking floor the first 200 km (the forearc) thicken little, so the range stands behind
+       a lower coast; where ocean floor sinks under ocean floor, the floor that stays on top grows
+       an island arc (Japan, the Aleutians);
      - two continents that join stack their crusts (transfer);
      - continent next to young ocean is stretched thin: a rifted margin, later a shelf;
      - a continent's edge over an old slab may stretch behind its range: a back-arc sea (backArcs);
@@ -1031,6 +1037,9 @@ function heights(sim) {
   const oro = new Float32Array(N), arc = new Float32Array(N);
   /* slab: the age of the ocean floor that sinks under a continent's edge; met: the edge meets
      another continent there */
+  /* over: the squeeze comes from ocean floor that sinks (not from a collision); far: cells from
+     the edge over that floor */
+  const over = new Uint8Array(N), far = new Uint8Array(N).fill(255);
   const front = [], slab = new Float32Array(N), met = new Uint8Array(N);
   for (let c = 0; c < N; c++) {
     const a = plates[own[c]], x = X[3 * c], y = X[3 * c + 1], zz = X[3 * c + 2];
@@ -1046,14 +1055,16 @@ function heights(sim) {
       if (closing <= 0.3) continue;
       const v = Math.min(10, closing);
       if (kind[c] === CONT) {
-        oro[c] = Math.max(oro[c], v * (kind[j] === CONT ? o.collide : 1));
+        const sq = v * (kind[j] === CONT ? o.collide : 1);
+        if (sq > oro[c]) { oro[c] = sq; over[c] = kind[j] === CONT ? 0 : 1; }
         if (kind[j] === CONT) met[c] = 1; else slab[c] = Math.max(slab[c], sim.t - born[j]);
       }
       else arc[c] = Math.max(arc[c], v);
     }
     /* a young suture: the joined continents still push together, more slowly as time passes */
-    if (kind[c] === CONT && cr.S[c] > 0.3) oro[c] = Math.max(oro[c], cr.S[c] * o.collide);
+    if (kind[c] === CONT && cr.S[c] * o.collide > oro[c] && cr.S[c] > 0.3) { oro[c] = cr.S[c] * o.collide; over[c] = 0; }
     if (met[c]) slab[c] = 0;
+    if (over[c]) far[c] = 0;
     if (oro[c] > 0) front.push(c);
   }
   /* the share of continental coast that is an active margin (Earth: about a third) */
@@ -1076,11 +1087,15 @@ function heights(sim) {
       for (let q = start[c]; q < start[c + 1]; q++) {
         const j = nb[q];
         if (own[j] !== own[c] || kind[j] !== CONT || oro[j] >= v) continue;
-        oro[j] = v; next.push(j);
+        oro[j] = v; over[j] = over[c]; next.push(j);
+        if (over[c] && far[j] > far[c] + 1) far[j] = far[c] + 1;
       }
     }
     layer = next;
   }
+
+  /* the forearc, between the trench and the range, thickens less */
+  for (let c = 0; c < N; c++) if (over[c] && (far[c] + 0.5) * sim.spacing * sim.R < o.foreKm) oro[c] *= o.fore;
 
   /* continent next to young ocean is stretched (a rifted margin), less so further in: 0.55 as
      much 112 km in, 0.3 as much 224 km in */

@@ -2303,8 +2303,10 @@ AEON.planetgen = { generate: generate, region: region };
    towards each longitude's warmest land, as far as the sea between lets moist air reach it
    (India and Mexico wetter, the Sahara a little drier). 18: rain areas that can lie apart: the
    sea keeps its own tropical rain belt beside the monsoon's, and a summer front wets the east
-   sides of the continents (East Asia, the south-eastern US, south Brazil). */
-AEON.GEN_VERSION = 19;
+   sides of the continents (East Asia, the south-eastern US, south Brazil). 19: larger continents
+   (fewer rifts, softer collisions). 20: inland seas (js/tectonics.js): back-arc basins open behind
+   old slabs, and a drowned lowland silts up slowly. */
+AEON.GEN_VERSION = 20;
 AEON.regiongen = region;
 
 })();

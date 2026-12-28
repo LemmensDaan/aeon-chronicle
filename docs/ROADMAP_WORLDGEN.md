@@ -18,7 +18,9 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   pressure tab shows January, July or the year. Rain areas that can lie apart: a sea belt and a
   summer front (GEN_VERSION 18, 2026-12-11, under step 4); dry-winter climates are back inside
   Earth's range. Larger continents (GEN_VERSION 19, 2026-12-14, step 3 piece 6): fewer rifts and
-  softer collisions, largest landmass 41.8 -> 51.8% of land (Earth 57.6).
+  softer collisions, largest landmass 41.8 -> 51.8% of land (Earth 57.6). Inland seas
+  (GEN_VERSION 20, 2026-12-28, step 3 piece 7): back-arc basins and slow silting; west-coast land
+  on small enclosed seas 2 -> 8% on the game's map (Earth 19% on the same rule).
 - Next: step 4 (climate for any era), in a climate session: the climate on any snapshot of the
   timeline. The realism suite's two misses are under step 4: the wet west coasts and the wet
   land at 45-60 degrees. Piece 6 of step 3 made the continents larger: land at 45-60 degrees
@@ -26,8 +28,12 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   (1650 mm, Earth 895). The west coasts were diagnosed on 2026-12-14 (step 4, "West coasts:
   not the ocean"): the currents are not the cause. Earth's figure is low because 37% of its
   west-coast land faces small enclosed seas (the Caspian, Black Sea, Baltic, Mediterranean),
-  which the worlds hardly have (2%); and on open-ocean coasts the worlds still get 1.5 times
-  Earth's rain, in both seasons, a question for the rain side. Known faults
+  which the worlds hardly had (2%); and on open-ocean coasts the worlds still get 1.5 times
+  Earth's rain, in both seasons, a question for the rain side. The worlds now have inland seas
+  (step 3 piece 7), but both misses stay: the west coasts did not move (1677 mm) and the land at
+  45-60 degrees is wetter again (943 mm). So the open coasts' rain is the next thing to look at.
+  Also open: the map turns every closed sea under 40 cells into land, on Earth too (piece 7).
+  Known faults
   are listed under steps 2 and 5 and pieces 3 to 5.
 - Later: steps 6 and 7.
 - One session per subsystem: tectonics work stays together (plates, rifts, heights,
@@ -252,7 +258,8 @@ Order of the pieces, each measured before the next:
    - no hotspots (Hawaii, Iceland) and no mantle swells until step 2;
    - the 10,242-cell grid is coarse; the 40,962-cell one gives slightly more land (28 to 35%)
      but takes 4 times as long;
-   - inland seas are rarer than on Earth, since a drowned lowland inside a continent fills up.
+   - inland seas are rarer than on Earth, since a drowned lowland inside a continent fills up
+     (piece 7 changed this).
 6. **Larger continents** (done 2026-12-14, GEN_VERSION 19, `DEFAULTS` in `js/tectonics.js`).
    The worlds' continents were smaller and more broken than Earth's: largest landmass 41.8% of
    land (p5 22, p95 71; Earth 57.6), so their land was maritime. Measured with a quick tool on
@@ -296,6 +303,56 @@ Order of the pieces, each measured before the next:
      490 Myr; seeds 20001 to 20003 had 375 to 430 before);
    - the land share for other sea volumes (step 5's 31.5% at sea 0.6, 19% at 1.5) was not
      measured again.
+7. **Inland seas** (done 2026-12-28, GEN_VERSION 20, `js/tectonics.js`). Measured as in step 4's
+   west-coast diagnosis: the share of west-coast land (35-60 degrees) whose sea to the west is a
+   closed one under 2% of the ocean.
+   Why the worlds had almost none (20 worlds, one rule switched off at a time):
+   - drowned lowlands inside a continent filled up as fast as the plate's mountains wore down.
+     With no filling above a shelf's depth, enclosed seas on the hex grid went from 48 to 159
+     cells a world: the main loss;
+   - the 200 Myr rule for seas shut inside one plate hardly matters: 0.45 basins a world in the
+     last 200 Myr, 3 cells in all;
+   - nothing made new inland seas. Most of Earth's lie on stretched crust behind an old slab;
+   - the map: after `plateTerrain`, planetgen turns every closed sea under 40 cells (about 1.3
+     million km^2) into land, which may then hold a lake. On Earth's own relief that takes the
+     Caspian, the Black Sea and the Baltic, and the share falls from 34 to 19%. So 19%, not 37%,
+     is what the game's map can show of Earth. This rule is shared with the Earth test and was
+     left alone.
+   Changed:
+   - `silt` 0.015 km a Myr: the most that a drowned lowland inside a continent silts up;
+   - back-arc basins (`backArcs`): where ocean floor over 60 Myr old sinks under a continent, a
+     basin may open some hundreds of km behind the edge (0.008 a Myr for each 1,000 km of such
+     edge, about one every 8 Myr over the last 200 Myr). It stretches the crust towards 18 km for about 25 Myr, about
+     400 km either side of its middle, and stays with its plate;
+   - `thin` 0.5 -> 0.4 and `contShare` 0.335 -> 0.345 give back the land that the seas took.
+   Share of west-coast land on small enclosed seas, 100 worlds, GEN_VERSION 19 -> 20: 2 ->
+   8% on the game's map (Earth 19); 3 -> 19% before the 40-cell rule (Earth 34 to 37);
+   small seas 0.4 -> 2.5% of the sea before that rule (Earth 1.66).
+   Realism suite, 100 worlds, 19 -> 20 (Earth in brackets): still 33 of 35. Largest landmass
+   51.8 -> 52.9% of land (57.6); land 28.3 -> 27.8% (27.9); mean land height 739 -> 731 m (727);
+   land above 2,000 m 6.8 -> 7.8% (7.0); shelf 3.7 -> 4.2% of the ocean (4.7); Koppen Cs 2.7 ->
+   3.1% (3.5). Worse: land rain at 45-60 degrees 869 -> 943 mm (599), land rain mean 812 -> 855
+   mm (794), seasonal range 18.0 -> 16.9 C (19.7), Koppen D 23.0 -> 20.5% (25.9): seas inside
+   the continents make their land more maritime. West coasts 1650 -> 1677 mm (895): no gain.
+   Coasts on small seas get less rain (1149 mm) than open ones, but they are still few, and the open
+   coasts got wetter (1731 -> 1919 mm; not looked into). Part of the new
+   coast lies on narrow seas.
+   Tried and dropped (20 worlds each):
+   - crust that bends down beside young mountains (foreland basins like the Persian Gulf): almost
+     no change at 220 km a cell;
+   - stretching behind the whole length of every old-slab edge: it cut the edges off as long
+     island strips (land 20%, largest landmass 34%);
+   - larger and more frequent basins (500 km, 0.015): land 21%, and fewer closed seas;
+   - never filling the seas shut inside one plate: no gain;
+   - more continental crust (`contShare` 0.36, 0.38), a lower datum (`tSea` 34.6), thicker starting
+     continents (`tCont` 35.7) or a shorter `riftAge` (30) to win back land: 26 to 27% at best.
+   Known faults, for later:
+   - the 40-cell rule above: a lower limit would let the Black Sea and the Caspian be seas, but
+     it changes the Earth test too;
+   - more, smaller seas than Earth: about 12 closed seas of 3 cells or more a world before the 40-cell
+     rule (Earth 7);
+   - the basins' rate and size were set by hand to Earth's count of the last 100 Myr or so and to
+     the land share, not worked out from the slab's pull.
 
 - Plates rotate about Euler poles on the sphere, driven by the heat budget.
 - Continents collide and join (sutures, plateaus, foreland basins); rifts split them; old ocean
@@ -394,7 +451,8 @@ Still outside:
     Caspian, Black Sea, Baltic, Mediterranean, Adriatic), 8% narrow at 856, 56% open at 1134
     mm. The model on Earth's relief: open coasts 1147 mm (right). The worlds: 2% small seas,
     16% narrow, 82% open at 1727 mm. The worlds have hardly any inland seas: a terrain
-    question (closed oceans, back-arc and foreland seas) for a tectonics session;
+    question (closed oceans, back-arc and foreland seas) for a tectonics session (done
+    2026-12-28, GEN_VERSION 20, step 3 piece 7; the west coasts' rain did not move);
   - on open coasts the worlds are still 1.5 times as wet as Earth: 1727 against 1134 mm, and
     1183 against 757 mm on open coasts under 300 m. The storm belt lies at the same place
     over them (46 table degrees in winter against 45) and the latitude is about the same

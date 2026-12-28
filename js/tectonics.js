@@ -47,8 +47,8 @@ const DEFAULTS = {
   dt: 2.5,           /* Myr per step */
   snapEvery: 5,      /* Myr between snapshots */
   plates: 12,        /* at the start */
-  contShare: 0.335,  /* share of the surface with continental crust (Earth about 0.4 with shelves; 0.36 before
-                        GEN_VERSION 19, when more of it lay under shallow sea) */
+  contShare: 0.345,  /* share of the surface with continental crust (Earth about 0.4 with shelves; 0.36 before
+                        GEN_VERSION 19, 0.335 at 19) */
   speed: 5,          /* mean plate speed, cm a year (Earth today about 4 to 5) */
   relax: 15,         /* Myr for a plate to turn towards the motion its edge forces ask for */
   push: 0.3,         /* ridge push, against slab pull at 1 */
@@ -88,13 +88,23 @@ const DEFAULTS = {
   oroDecay: 0.65,    /* each 112 km further from the edge thickens this share as fast */
   oroRings: 4,       /* how far inland a convergent edge thickens, in 112 km steps (cells of 40,962) */
   arcRate: 0.08,     /* km a Myr per cm a year: island arcs on the ocean floor that stays at the top */
-  thin: 0.5,         /* km a Myr: continent next to young ocean (under riftAge) is stretched thin */
+  thin: 0.4,         /* km a Myr: continent next to young ocean (under riftAge) is stretched thin (0.5 before
+                        GEN_VERSION 20: the inland seas took land, and this gives it back) */
   riftAge: 40,       /* Myr: how long a rifted margin goes on stretching (and so sinking) */
   tRift: 22,         /* km: the thinnest that stretching leaves a continent's crust */
   erode: 0.1,        /* per Myr: km of rock worn away a Myr, per km of height above the sea (0.08 before step 2 added the plumes' crust) */
   grade: 0.3,        /* m a km: the slope up from the coast that rivers wear the land down to */
   plain: 1500,       /* m: lower ground wears more slowly, by (height / plain)^2: low plains have little relief */
   suture: 40,        /* Myr: after two continents join, the push along the suture fades over this time (India still pushes into Asia 50 Myr on) */
+  silt: 0.015,       /* km a Myr: the most that a drowned lowland inside a continent silts up (quiet inland seas
+                        gather some 10 to 20 m a Myr). Before GEN_VERSION 20 it filled as fast as the plate's
+                        mountains wore down */
+  back: 0.6,         /* km a Myr: how fast a back-arc basin stretches the continent at its middle (see backArcs) */
+  backRate: 0.008,   /* chance per Myr that one opens, for each 1,000 km of continental edge over an old slab */
+  backAge: 60,       /* Myr: ocean floor older than this is heavy enough to sink back from the edge and pull it */
+  backLife: 25,      /* Myr: how long a basin goes on opening, give or take 40% (the Sea of Japan about 15, the Aegean 30) */
+  backKm: 400,       /* km: a basin's half-width, give or take 40% */
+  tBack: 18,         /* km: the thinnest that this leaves the crust (the Black Sea and the Tyrrhenian Sea are thinner in places) */
   shelf: 200,        /* m: worn rock fills the sea off the coast up to this depth */
   flow: 0.03,        /* per Myr: how fast thick, hot crust (over 40 km) flows sideways to thinner crust */
 
@@ -264,10 +274,10 @@ function create(seed, opts) {
     R: R_KM * o.size, cm: cm, orbit: makeOrbit(seed, o),
     own: Int16Array.from(own0), kind: new Uint8Array(N), born: new Float32Array(N), trench: new Uint8Array(N),
     cache: new Int32Array(N * MP), W2: Math.ceil(MP / 32), cov: null, spacing: Math.sqrt(4 * Math.PI / N), snaps: [], made: 0, sunk: 0, hidden: 0,
-    rng: AEON.RNG(seed + ":plate-events"), noise: noiseA, events: [], counts: { rift: 0, split: 0, margin: 0, old: 0, weld: 0, merge: 0, lip: 0, province: 0 },
+    rng: AEON.RNG(seed + ":plate-events"), noise: noiseA, events: [], counts: { rift: 0, split: 0, margin: 0, old: 0, weld: 0, merge: 0, lip: 0, province: 0, backArc: 0 },
     sea: 0, done: false,
     /* the interior (step 2) */
-    heat: heatAt(o, o.start), field: true, prng: AEON.RNG(seed + ":plumes"), plumes: [], lips: [], lipQueue: [],
+    heat: heatAt(o, o.start), field: true, prng: AEON.RNG(seed + ":plumes"), brng: AEON.RNG(seed + ":back-arcs"), arcs: [], plumes: [], lips: [], lipQueue: [],
     ssAxis: null, ss: new Float32Array(N), dyn: new Float32Array(N), add: new Float32Array(N),
   };
   {
@@ -959,6 +969,7 @@ function interior(sim) {
        grows an island arc (Japan, the Aleutians);
      - two continents that join stack their crusts (transfer);
      - continent next to young ocean is stretched thin: a rifted margin, later a shelf;
+     - a continent's edge over an old slab may stretch behind its range: a back-arc sea (backArcs);
      - erosion wears down the ground above the sea, faster the higher it stands;
      - crust thicker than the planet's gravity allows spreads out sideways into a plateau (Tibet),
        and thick, hot crust (over 40 km) slowly flows towards thinner crust.
@@ -1018,7 +1029,9 @@ function heights(sim) {
   /* 1. convergent edges: the closing speed (cm a year, at most 10) at each continent cell that
      stays on top, and at each ocean cell whose neighbour's older floor sinks under it */
   const oro = new Float32Array(N), arc = new Float32Array(N);
-  const front = [];
+  /* slab: the age of the ocean floor that sinks under a continent's edge; met: the edge meets
+     another continent there */
+  const front = [], slab = new Float32Array(N), met = new Uint8Array(N);
   for (let c = 0; c < N; c++) {
     const a = plates[own[c]], x = X[3 * c], y = X[3 * c + 1], zz = X[3 * c + 2];
     for (let q = start[c]; q < start[c + 1]; q++) {
@@ -1032,11 +1045,15 @@ function heights(sim) {
       const closing = ((wy * zz - wz * y) * nx + (wz * x - wx * zz) * ny + (wx * y - wy * x) * nz) / sim.cm;
       if (closing <= 0.3) continue;
       const v = Math.min(10, closing);
-      if (kind[c] === CONT) oro[c] = Math.max(oro[c], v * (kind[j] === CONT ? o.collide : 1));
+      if (kind[c] === CONT) {
+        oro[c] = Math.max(oro[c], v * (kind[j] === CONT ? o.collide : 1));
+        if (kind[j] === CONT) met[c] = 1; else slab[c] = Math.max(slab[c], sim.t - born[j]);
+      }
       else arc[c] = Math.max(arc[c], v);
     }
     /* a young suture: the joined continents still push together, more slowly as time passes */
     if (kind[c] === CONT && cr.S[c] > 0.3) oro[c] = Math.max(oro[c], cr.S[c] * o.collide);
+    if (met[c]) slab[c] = 0;
     if (oro[c] > 0) front.push(c);
   }
   /* the share of continental coast that is an active margin (Earth: about a third) */
@@ -1048,6 +1065,8 @@ function heights(sim) {
     if (sea) { coast++; if (oro[c] > 0) active++; }
   }
   sim.active = coast ? active / coast : 0;
+  /* back-arc basins: how strongly each cell is stretched there now, 0 to 1 */
+  const back = o.back > 0 ? backArcs(sim, front, slab) : new Float32Array(N);
   /* the squeeze reaches inland across the same plate's continent, less each cell */
   let layer = front;
   for (let r = 1; r <= Math.max(1, Math.round(o.oroRings * kRef)) && layer.length; r++) {
@@ -1102,7 +1121,8 @@ function heights(sim) {
     /* the plumes' lava piles up to plumeTop above the sea at most, as a cell's mean
        (a 120 km cell over Hawaii is mostly sea); the rest flows away into the sea */
     if (sim.add[c] > 0) { const room = (L + o.plumeTop - z[c]) / (1000 * FREE); if (room > 0) t += Math.min(sim.add[c], room); }
-    t += (o.oroRate * oro[c] + o.arcRate * arc[c]) * dt;
+    t += (o.oroRate * oro[c] * (1 - back[c]) + o.arcRate * arc[c]) * dt;
+    if (back[c] > 0 && t > o.tBack) t = Math.max(o.tBack, t - o.back * back[c] * dt);
     if (rift[c] > 0 && t > o.tRift) t = Math.max(o.tRift, t - o.thin * rift[c] * dt);
     /* wear: about erode x height for high ground, much less on low plains (little relief) */
     const h = z[c] - L - base[c];
@@ -1116,7 +1136,8 @@ function heights(sim) {
   /* the worn rock is laid down off the same plate's coasts, on its drowned continent and on the
      ocean floor next to it, up to 200 m below the sea (a shelf); a drowned continent with no
      ocean floor beside it (a sea that flooded a plain) fills up to the sea's level and becomes
-     land again. What does not fit is lost to the deep sea. */
+     land again, by at most o.silt a Myr, so it can stay an inland sea for tens of Myr. What does
+     not fit is lost to the deep sea. */
   const zShelf = L - o.shelf / WET, room = new Float32Array(N), roomSum = new Float64Array(plates.length);
   for (let c = 0; c < N; c++) {
     if (z[c] >= L) continue;
@@ -1131,6 +1152,7 @@ function heights(sim) {
     const zc = z[c] + (T[c] - cr.T0[c]) * 1000 * FREE;
     if (zc >= top) continue;
     room[c] = (top - zc) / (1000 * FREE);
+    if (kind[c] === CONT && !coast) room[c] = Math.min(room[c], o.silt * dt);
     roomSum[own[c]] += room[c] * area[c];
   }
   for (let c = 0; c < N; c++) if (room[c] > 0) T[c] += room[c] * Math.min(1, worn[own[c]] / roomSum[own[c]]);
@@ -1175,6 +1197,36 @@ function heights(sim) {
       if (n) p.crust[b] += sum / n;
     }
   }
+}
+
+/* Back-arc basins: old, heavy ocean floor sinks steeply under a continent and its trench draws
+   back, which pulls the continent's edge outwards. The ground some hundreds of km behind the edge
+   is stretched thin and sinks below the sea, with the edge's range left in front of it (the Black
+   Sea, the Tyrrhenian and Aegean Seas, the Sea of Japan). A basin opens at a seeded place and time
+   along such an edge, likelier the longer the edge is, and stays with its plate. Returns how
+   strongly each cell is stretched. */
+function backArcs(sim, front, slab) {
+  const o = sim.o, g = sim.g, X = g.P, own = sim.own, kind = sim.kind, plates = sim.plates, r = sim.brng, km = sim.spacing * sim.R;
+  const HX = AEON.hexsphere, back = new Float32Array(sim.N), old = front.filter((c) => slab[c] > o.backAge);
+  if (old.length && r.next() < 1 - Math.exp(-o.backRate * o.dt * old.length * km / 1000)) {
+    const c = old[r.int(0, old.length - 1)], half = o.backKm * r.range(0.6, 1.4), life = o.backLife * r.range(0.6, 1.4), n = [0, 0, 0];
+    /* its middle lies inland of the edge, away from the other plate, behind some 250 km of arc */
+    for (let q = g.start[c]; q < g.start[c + 1]; q++) { const j = g.nb[q]; if (own[j] !== own[c]) for (let i = 0; i < 3; i++) n[i] += X[3 * j + i] - X[3 * c + i]; }
+    const away = unit3(n), d = (250 + half) / sim.R;
+    const u = unit3([0, 1, 2].map((i) => X[3 * c + i] - away[i] * d)), m = HX.nearest(g, u[0], u[1], u[2], c), p = plates[own[c]];
+    if (own[m] === own[c] && kind[m] === CONT) {
+      const b = HX.nearest(g, ...bodyOf(p.Q, X, m), sim.cache[m * sim.MP + own[m]]);
+      sim.arcs.push({ slot: own[c], uid: p.uid, b: b, half: half, until: sim.t + life });
+      sim.counts.backArc++;
+      sim.events.push({ t: sim.t, type: "backArc", from: p.uid, to: p.uid, cells: Math.round(Math.PI * half * half / (km * km)) });
+    }
+  }
+  sim.arcs = sim.arcs.filter((a) => a.until > sim.t && plates[a.slot].alive && plates[a.slot].uid === a.uid && plates[a.slot].member[a.b]);
+  for (const a of sim.arcs) {
+    const near = cellsNear(g, worldOf(plates[a.slot].Q, X, a.b), 2 * a.half, undefined, sim.R);
+    near.cells.forEach((c, i) => { if (own[c] === a.slot && kind[c] === CONT) back[c] = Math.max(back[c], Math.exp(-Math.pow(near.d[i] / a.half, 2))); });
+  }
+  return back;
 }
 
 /* One pass of spreading: only pairs of neighbours on one plate where one of them stands over the
@@ -1281,6 +1333,7 @@ function snapshot(sim) {
     tilt: orbitAt(sim, sim.t).tilt, day: orbitAt(sim, sim.t).day,
     heat: sim.heat, field: sim.field, plumes: sim.plumes.length, provinces: sim.counts.province, lipRifts: sim.counts.lip,
     rifts: sim.counts.rift, splits: sim.counts.split, margins: sim.counts.margin, olds: sim.counts.old, welds: sim.counts.weld, merges: sim.counts.merge,
+    backArcs: sim.counts.backArc,
   };
   sim.made = 0; sim.sunk = 0;
   for (const k in sim.counts) sim.counts[k] = 0;

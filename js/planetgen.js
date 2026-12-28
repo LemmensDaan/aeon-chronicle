@@ -663,9 +663,9 @@ function generate(world, pack, rng) {
      -7,000 m at 0; the same scale for every world */
   const E = new Float32Array(N);
   for (let i = 0; i < N; i++) E[i] = eOfM(hm[i]);
-  /* water below sea level that does not reach the ocean is no sea: a closed basin under 40 cells
-     (a rift valley, a sunken plain) becomes land below sea level, and the hydrology fills it
-     with a lake or leaves it dry by its water balance (Caspian, Dead Sea, Tanganyika, Turpan).
+  /* water below sea level that does not reach the ocean is no sea: a closed basin under 10 cells
+     (a rift valley, a sunken plain; 40 before GEN_VERSION 21, which took the Black Sea too) becomes land below sea level, and the hydrology fills it
+     with a lake or leaves it dry by its water balance (Dead Sea, Tanganyika, Turpan).
      E stays just above the sea with a slight bowl, the metres keep the true depth. */
   {
     const seen = new Int32Array(N).fill(-1), comps = [];
@@ -679,7 +679,7 @@ function generate(world, pack, rng) {
       comps.push(cells);
     }
     const ocean = comps.reduce((a, c) => (c.length > a.length ? c : a), []);
-    for (const c of comps) if (c !== ocean && c.length < 40) for (const i of c) E[i] = 0.5016 + 0.002 * clamp(1 + hm[i] / 3000, 0, 1);
+    for (const c of comps) if (c !== ocean && c.length < 10) for (const i of c) E[i] = 0.5016 + 0.002 * clamp(1 + hm[i] / 3000, 0, 1);
   }
   const isOcean = (i) => E[i] <= 0.5;
 
@@ -2305,8 +2305,9 @@ AEON.planetgen = { generate: generate, region: region };
    sea keeps its own tropical rain belt beside the monsoon's, and a summer front wets the east
    sides of the continents (East Asia, the south-eastern US, south Brazil). 19: larger continents
    (fewer rifts, softer collisions). 20: inland seas (js/tectonics.js): back-arc basins open behind
-   old slabs, and a drowned lowland silts up slowly. */
-AEON.GEN_VERSION = 20;
+   old slabs, and a drowned lowland silts up slowly. 21: closed seas of 10 cells and
+   more stay seas (40 before). */
+AEON.GEN_VERSION = 21;
 AEON.regiongen = region;
 
 })();

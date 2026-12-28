@@ -66,6 +66,14 @@ between neighbouring cells. A neighbour's air now brings at most what the cell's
 so a high, cold coast no longer receives the sea's full moisture from all sides. Air forced up a
 slope rains out once: the larger of what it can no longer hold and what the slope wrings out.
 
+**Moisture over closed seas** (GEN_VERSION 24). Air over the ocean is 85% full of water. Air that
+crosses a closed sea (any sea but the largest) starts as dry as it left the land, and fills up on
+the way: its gap to 85% shrinks by e every 1,000 km (`FETCH_KM`). That length is the depth of the
+moist air (about 1.3 km) over the exchange coefficient of evaporation (1.3e-3). Before, one cell
+of any sea filled the air at once, so the Caspian fed its east coast like an ocean.
+The rule holds for the ocean too, but there it is left out: it dries Earth's land too much
+(744 -> 682 mm, observed 794), because the rest of the rain was fitted with full air at the coast.
+
 ## Earth's values
 
 On Earth's map (tilt 23.44°):

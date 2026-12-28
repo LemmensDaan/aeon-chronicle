@@ -24,7 +24,8 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   stay seas (GEN_VERSION 21, same day; Earth 35%). Less rain on high coasts (GEN_VERSION 22, same
   day, under step 4): west coasts 1620 -> 1331 mm (Earth 895). Lower coasts (GEN_VERSION 23,
   same day, step 3 piece 8): low ground between the trench and its range, stronger collisions;
-  west coasts 1331 -> 1235 mm.
+  west coasts 1331 -> 1235 mm. Drier coasts on small seas (GEN_VERSION 24, same day, under step 4):
+  their rain 1068 -> 837 mm (Earth 541), all west coasts 1235 -> 1200 mm.
 - Next: step 4 (climate for any era), in a climate session: the climate on any snapshot of the
   timeline. The realism suite's two misses are under step 4: the wet west coasts and the wet
   land at 45-60 degrees. Piece 6 of step 3 made the continents larger: land at 45-60 degrees
@@ -36,11 +37,12 @@ Sizes: **S** a few hours, **M** about a day, **L** several days, **XL** weeks.
   2026-12-28 (step 4, "Open west coasts: the high ground"): the model rained too much on high
   ground, on Earth too, and the worlds' west coasts are much higher than Earth's. Two rules were
   fixed (GEN_VERSION 22). The coasts' height was fixed in step 3 piece 8 (GEN_VERSION 23): open
-  west coasts 1,181 -> 855 m (Earth 637). Both misses stay but are smaller: west coasts 1235 mm,
-  land at 45-60 degrees 828 mm. What is left: open west coasts over sinking floor (1,067 m high,
+  west coasts 1,181 -> 855 m (Earth 637). Both misses stay but are smaller: since GEN_VERSION
+  24 west coasts 1200 mm, land at 45-60 degrees 805 mm. What is left: open west coasts over sinking floor (1,067 m high,
   1,555 mm; the quiet ones, 590 m and 1,220 mm, are close to Earth's 637 m and 1,134 mm), and
-  coasts on small seas, which are fewer than Earth's (17 against 37%) and get 1,051 mm against
-  541. The summer share of rain and the dry
+  coasts on small seas, which are fewer than Earth's (17 against 37%) and get 837 mm against
+  541. What remains of that last gap is mostly where the worlds' seas lie, not a rain rule (step 4,
+  "West coasts on small seas"). The summer share of rain and the dry
   land sit near the edge of the range.
   Known faults
   are listed under steps 2 and 5 and pieces 3 to 5.
@@ -584,6 +586,49 @@ Still outside:
   What is left: with Earth's share of high and low coasts the worlds' would get about 1330 mm
   instead of 1620 (20 worlds); above 1,800 m they still get 2585 mm. The model still gives
   1.25 times the observed rain above 1,000 m at 30-65 degrees, and 0.8 below.
+  **West coasts on small seas (2026-12-28, GEN_VERSION 24).** 541 mm is observed rain. The model on
+  Earth's relief gave about the same (578 mm; on the game's map 580 against 494 observed), the
+  worlds 1068 mm (40 worlds, seeds from 20001). So most of the gap is not an error that shows in
+  Earth's mean, but that mean hid two faults that cancel: the coast east of the Caspian got 521 mm
+  (observed 161), Hudson Bay's 339 (643).
+  - Not the cause: height (462 m on Earth, 495 on the worlds; with Earth's mix of heights the worlds
+    get 1054 mm) or the distance to the open ocean along the row (4,160 and 4,180 km; the worlds'
+    rain hardly changes with it). Latitude explains little: with Earth's mix of heights and
+    latitudes 967 mm.
+  - Fault 1: one cell of any sea filled the air with water, so a small sea fed its coast like an
+    ocean. Now the air fills up on its way across a closed sea, by e every 1,000 km (`FETCH_KM`,
+    docs/WINDS.md).
+  - Fault 2: the currents' heat summed to nil over all water together, not over each sea. That
+    took 21 W/m2 from Earth's closed seas and nothing from the worlds' (-0.3). Earth's were 3.7 C
+    colder than the land beside them and the worlds' 2 C warmer (16 worlds), which hid part of
+    fault 1 on Earth. Now each closed sea keeps its own heat.
+  - What is left is geography. With no water at all from closed seas their coasts still get 666 mm
+    on the worlds and 324 on Earth's relief (16 worlds, GEN_VERSION 23), so the air that reaches them
+    is wetter. In summer the air there rains out nearly twice as readily (0.92 against 0.50): Earth's
+    seas lie under the subtropical highs' dry summers, the worlds' further from them (40 against 37
+    table degrees), with more sea to the east (the summer front, 0.16 of it) and lower pressure. The
+    worlds' seas are also twice as wide (4.5 cells against 2.3).
+  - Wet land at 45-60 degrees: the same cause explains a tenth of that gap (828 -> 805 mm, Earth 599).
+  Small seas' west coasts, 40 worlds: 1068 -> 837 mm, under 300 m 869 -> 695.
+  Earth test, 5 seeds (against 22 and 23): rain r(log) 0.645 -> 0.657, within a factor 2 67.4 ->
+  67.5%, too wet 18.2 -> 17.1%; Koppen 76.3 / 54.0 / 46.7 -> 76.4 / 54.2 / 47.2%; temperature RMSE
+  2.9 -> 2.8 C; summer share r 0.484 -> 0.485. Costs: too dry 14.2 -> 15.2%, mean land rain 744 -> 730
+  mm (794), on seed 1 45-60 N 554 -> 539 (590) and 60-75 N 340 -> 322 (416).
+  Realism suite, 100 worlds, 23 -> 24: still 33 of 35. West coasts 1235 -> 1200 mm (895), land rain
+  45-60 degrees 828 -> 805 (599), 30-45 degrees 598 -> 583 (542), land mean 820 -> 800 (794), land under
+  250 mm 13.0 -> 14.3% (21.5), Koppen B 26.9 -> 28.4% (30.3). Costs: land rain at 60-75 degrees 342 ->
+  329 mm (416), 0-15 degrees 1367 -> 1333 (1587, now at the 95th percentile, near the edge), land over
+  1,500 mm 13.4 -> 12.6% (15.2), east coasts 701 -> 682 (696).
+  Tried and dropped (Earth on 5 seeds, 16 worlds):
+  - the air filling up over the ocean too, as it does in reality: Earth's mean land rain 744 -> 682
+    mm and within a factor 2 67.4 -> 64.6% (with 400 km: 714 mm, 66.4%). The rest of the rain was
+    fitted with full air at the ocean's coasts, so this needs a refit of the rain-out;
+  - each fault alone: the heat alone 1181 -> 1096 mm on the worlds, but Earth's relief 580 -> 637; the
+    filling alone gives Earth less (r(log) 0.656, temperature RMSE still 2.9);
+  - other lengths: 500 km r(log) 0.653, worlds 986 mm against 918 at 1,000; 1,500 and 2,500 km 0.660
+    and 0.666, but Earth's land gets drier (725 and 719 mm). The physical value was kept;
+  - no summer front: 1181 -> 1136 mm, but Earth's land at 30-45 degrees 506 -> 381 mm (seed 1 to 3).
+  Known faults, for later: Earth's Caspian coast still gets 457 mm (161) and Hudson Bay's 397 (643).
 - land rain at 45-60 degrees: worlds 958 mm (893 at 14), Earth 599, the model on Earth 590.
   The worlds' land at these latitudes is far more maritime than Earth's (Siberia, Canada) and
   the westerlies now reach it; a terrain question (continent sizes and positions) more than a

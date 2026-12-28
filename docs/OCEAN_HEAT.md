@@ -16,7 +16,8 @@ sea ice it melts.
 1. **A heat source per sea cell.** The water the currents bring is warmer or colder than its
    latitude's. That anomaly becomes a heat flux into the sea cell: 20 W/m² for each degree
    (`CUR_LAMBDA`). This is the heat that keeps such an anomaly against its loss to the air and to
-   space. Summed over the whole sea it is nil, because currents move heat rather than make it.
+   space. Summed over each sea it is nil, because currents move heat rather than make it, and a closed
+   sea trades none with the ocean (GEN_VERSION 24; before, the sum was over all water together).
    On Earth's map the currents then carry about 2 PW north at 25–35°N, close to the observed
    ocean transport of 1.5–2 PW.
 2. **Spread across latitudes.** Along a row the heat stays where the current put it (the Gulf

@@ -990,6 +990,19 @@ function generate(world, pack, rng) {
   /* where the currents start from: the open sea's annual mean along each row, from the first
      run of the heat budget; the heat they bring goes into the full heat budget below */
   for (let i = 0; i < N; i++) T[i] = (circ.seaRow[(i / W) | 0] + 22.4) * CT;
+  /* the ocean (the largest sea) and the closed seas: which one each sea cell belongs to */
+  const seaOf = new Int32Array(N).fill(-1), seas = [];
+  let ocean = 0;
+  for (let i = 0; i < N; i++) {
+    if (!isOcean(i) || seaOf[i] >= 0) continue;
+    const cells = [i]; seaOf[i] = seas.length;
+    for (let h = 0; h < cells.length; h++) for (let k = 0; k < 4; k++) {
+      const n = NB4[cells[h] * 4 + k];
+      if (n >= 0 && isOcean(n) && seaOf[n] < 0) { seaOf[n] = seas.length; cells.push(n); }
+    }
+    seas.push(cells);
+    if (cells.length > seas[ocean].length) ocean = seas.length - 1;
+  }
   const cur = oceanCurrents(W, H, N, KX, DEGL, wx, isOcean, hm, U, Vv, blurWrap);
   const CU = cur.U, CV = cur.V, upwell = cur.up;
   /* the water's temperature: each step a sea cell takes the water from upstream on the current,
@@ -1033,22 +1046,27 @@ function generate(world, pack, rng) {
        summer's warmth through the winter), in the trade-wind belt a little cooler */
     /* the heat the currents carry, as a source on each sea cell for the heat budget: the
        warmth or cold the water brings, at CUR_LAMBDA W/m2 a degree (the heat that keeps that
-       anomaly against the loss to the air and to space). Summed over the sea it is nil: the
-       currents move heat, they do not make it */
+       anomaly against the loss to the air and to space). Summed over each sea it is nil: the
+       currents move heat, they do not make it, and a closed sea trades none with the ocean
+       (GEN_VERSION 24; before, the sum was nil over all water together, which took some 20 W/m2
+       from Earth's closed seas) */
     {
-      let sq = 0, sa = 0;
-      for (const i of seaL) { const w = Math.cos(latRad[i]); qOcean[i] = CUR_LAMBDA * (a[i] - T[i]) / CT; sq += w * qOcean[i]; sa += w; }
-      for (const i of seaL) qOcean[i] -= sq / sa;
+      for (const cells of seas) {
+        let sq = 0, sa = 0;
+        for (const i of cells) { const w = Math.cos(latRad[i]); qOcean[i] = CUR_LAMBDA * (a[i] - T[i]) / CT; sq += w * qOcean[i]; sa += w; }
+        for (const i of cells) qOcean[i] -= sq / sa;
+      }
       /* along each row the heat stays where the currents put it; across the rows the ocean's
-         eddies spread it, so each row's mean is smoothed over CUR_SPREAD rows either side */
+         eddies spread it, so each row's mean over the ocean is smoothed over CUR_SPREAD rows
+         either side */
       const rq = new Float64Array(H), rc = new Float64Array(H);
-      for (const i of seaL) { const y = (i / W) | 0; rq[y] += qOcean[i]; rc[y]++; }
+      for (const i of seas[ocean]) { const y = (i / W) | 0; rq[y] += qOcean[i]; rc[y]++; }
       for (let y = 0; y < H; y++) {
         if (!rc[y]) continue;
         let s2 = 0, n2 = 0;
         for (let k = -CUR_SPREAD; k <= CUR_SPREAD; k++) { const yy = y + k; if (yy >= 0 && yy < H) { s2 += rq[yy]; n2 += rc[yy]; } }
         const sh = s2 / n2 - rq[y] / rc[y];
-        for (let x = 0; x < W; x++) { const i = y * W + x; if (isOcean(i)) qOcean[i] += sh; }
+        for (let x = 0; x < W; x++) { const i = y * W + x; if (seaOf[i] === ocean) qOcean[i] += sh; }
       }
     }
     const rs = new Float32Array(H), rn = new Float32Array(H);
@@ -1175,7 +1193,13 @@ function generate(world, pack, rng) {
      moisture also mixes sideways, since passing cyclones bring it from every direction, east
      coasts included. That air crosses at the cell's own height and warmth, so it brings no more
      water than the cell's air can hold: a high, cold coast is not fed the sea's full moisture
-     from all sides (GEN_VERSION 22; before, all of the excess fell on it as rain). */
+     from all sides (GEN_VERSION 22; before, all of the excess fell on it as rain).
+     The ocean's air is 85% full. Air that crosses a closed sea came off the land and fills up on
+     the way: its gap to that 85% shrinks by e every FETCH_KM (GEN_VERSION 24; before, one cell of
+     any sea filled it). The length is the depth of the moist air, about 1.3 km, over the exchange
+     coefficient of evaporation, 1.3e-3. */
+  const FETCH_KM = 1000, ROW_KM = 150 / H * Math.PI / 180 * world.planet.radiusKm;
+  const FILL = new Float32Array(N);
   const recycle = new Float32Array(N), Ts = new Float32Array(N);
   const Us = new Float32Array(N), Vs = new Float32Array(N), rFs = new Float32Array(N);
   /* the upwind point of every cell is fixed for a season, so its four corners and weights, the
@@ -1238,12 +1262,13 @@ function generate(world, pack, rng) {
          warmed little more by the land or cooled from below and stable, so the boost fades */
       if (stab > 1) stab = 1 + (stab - 1) * (1 - clamp((Math.abs(DEGL[i]) - 25) / 15, 0, 1));
       FRAC[i] = clamp(0.045 * rFs[i] * stab, 0, 0.8);
+      FILL[i] = 1 - Math.exp(-ROW_KM * lerp(Math.hypot(Us[i], Vs[i]), 1, mix[i]) / FETCH_KM);
       LIFT[i] = clamp(rise * OROG_K * clamp(OROG_A + OROG_B * rFs[i], 0, 1) * stab, 0, 0.8);
     }
     let q1 = new Float32Array(N), q2 = new Float32Array(N);
     for (let it = 0; it < 90; it++) {
       for (let i = 0; i < N; i++) {
-        if (isOcean(i)) { q2[i] = clamp(0.85 * CAP[i], 0, 1); out[i] = 0; continue; }
+        if (seaOf[i] === ocean) { q2[i] = clamp(0.85 * CAP[i], 0, 1); out[i] = 0; continue; }
         const k = i * 4;
         let q = q1[UPI[k]] * UPW[k] + q1[UPI[k + 1]] * UPW[k + 1] + q1[UPI[k + 2]] * UPW[k + 2] + q1[UPI[k + 3]] * UPW[k + 3];
         if (mix[i] > 0) {
@@ -1251,6 +1276,7 @@ function generate(world, pack, rng) {
           for (let m = 0; m < 4; m++) { const j = NB4[k + m]; if (j >= 0) { s += Math.min(q1[j], CAP[i]); n++; } }
           q = lerp(q, s / n, mix[i]);
         }
+        if (seaOf[i] >= 0) { q2[i] = lerp(Math.min(q, CAP[i]), 0.85 * CAP[i], FILL[i]); out[i] = 0; continue; }
         /* air forced up drops the water it can no longer hold, or what the slope wrings out of
            it, whichever is more: it is one ascent, so not both */
         let p = Math.max(q - CAP[i], q * LIFT[i]);
@@ -2318,8 +2344,11 @@ AEON.planetgen = { generate: generate, region: region };
    (fewer rifts, softer collisions). 20: inland seas (js/tectonics.js): back-arc basins open behind
    old slabs, and a drowned lowland silts up slowly. 21: closed seas of 10 cells and
    more stay seas (40 before). 22: less rain on high coasts: the storms' sideways mixing brings no
-   more water than a cell's own air can hold, and lifted air rains once, not twice. */
-AEON.GEN_VERSION = 23;
+   more water than a cell's own air can hold, and lifted air rains once, not twice.
+   23: lower coasts (js/tectonics.js): a low forearc and stronger collisions. 24: drier coasts on
+   small seas: air fills up with water on its way across a closed sea, not in one cell, and a closed
+   sea keeps its currents' heat to itself. */
+AEON.GEN_VERSION = 24;
 AEON.regiongen = region;
 
 })();
